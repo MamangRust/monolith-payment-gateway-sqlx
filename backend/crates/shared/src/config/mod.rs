@@ -8,6 +8,7 @@ mod jwt;
 mod myconfig;
 mod redis;
 mod service_limiter;
+mod local_cache_config;
 
 pub use self::database::{ConnectionManager, ConnectionPool};
 pub use self::gateway_limiter::GatewayLimiterConfig;
@@ -19,3 +20,4 @@ pub use self::jwt::JwtConfig;
 pub use self::myconfig::{Config, ServiceConfig};
 pub use self::redis::{RedisConfig, RedisPool};
 pub use self::service_limiter::ServiceLimiterConfig;
+pub use self::local_cache_config::LocalCacheConfig;

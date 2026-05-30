@@ -24,6 +24,8 @@ anyhow = "1.0.98"
 async-trait = "0.1.88"
 bcrypt = "0.17.0"
 mimalloc = { version = "*", features = ["secure"] }
+moka = { version = "0.12", features = ["future"] }
+bytes = "1.9"
 chrono = { version = "0.4.41", features = ["serde"] }
 dotenv = "0.15.0"
 jsonwebtoken = "9.3.1"

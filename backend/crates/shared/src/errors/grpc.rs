@@ -174,3 +174,9 @@ where
         }
     }
 }
+
+impl From<RepositoryError> for AppErrorGrpc {
+    fn from(err: RepositoryError) -> Self {
+        AppErrorGrpc::Service(ServiceError::Repo(err))
+    }
+}

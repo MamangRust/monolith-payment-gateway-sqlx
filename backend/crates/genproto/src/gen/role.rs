@@ -117,6 +117,49 @@ pub struct ApiResponsePaginationRoleDeleteAt {
     #[prost(message, optional, tag = "4")]
     pub pagination: ::core::option::Option<super::api::PaginationMeta>,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct CreateUserRoleRequestProto {
+    #[prost(int32, tag = "1")]
+    pub user_id: i32,
+    #[prost(int32, tag = "2")]
+    pub role_id: i32,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RemoveUserRoleRequestProto {
+    #[prost(int32, tag = "1")]
+    pub user_id: i32,
+    #[prost(int32, tag = "2")]
+    pub role_id: i32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct UserRoleResponse {
+    #[prost(int32, tag = "1")]
+    pub user_role_id: i32,
+    #[prost(int32, tag = "2")]
+    pub user_id: i32,
+    #[prost(int32, tag = "3")]
+    pub role_id: i32,
+    #[prost(string, tag = "4")]
+    pub created_at: ::prost::alloc::string::String,
+    #[prost(string, tag = "5")]
+    pub updated_at: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ApiResponseUserRole {
+    #[prost(string, tag = "1")]
+    pub status: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub message: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub data: ::core::option::Option<UserRoleResponse>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ApiResponseUserRoleEmpty {
+    #[prost(string, tag = "1")]
+    pub status: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub message: ::prost::alloc::string::String,
+}
 /// Generated client implementations.
 pub mod role_service_client {
     #![allow(
@@ -496,6 +539,54 @@ pub mod role_service_client {
                 .insert(GrpcMethod::new("role.RoleService", "DeleteAllRolePermanent"));
             self.inner.unary(req, path, codec).await
         }
+        pub async fn assign_role_to_user(
+            &mut self,
+            request: impl tonic::IntoRequest<super::CreateUserRoleRequestProto>,
+        ) -> std::result::Result<
+            tonic::Response<super::ApiResponseUserRole>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/role.RoleService/AssignRoleToUser",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("role.RoleService", "AssignRoleToUser"));
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn remove_role_from_user(
+            &mut self,
+            request: impl tonic::IntoRequest<super::RemoveUserRoleRequestProto>,
+        ) -> std::result::Result<
+            tonic::Response<super::ApiResponseUserRoleEmpty>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/role.RoleService/RemoveRoleFromUser",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("role.RoleService", "RemoveRoleFromUser"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// Generated server implementations.
@@ -584,6 +675,20 @@ pub mod role_service_server {
             request: tonic::Request<()>,
         ) -> std::result::Result<
             tonic::Response<super::ApiResponseRoleAll>,
+            tonic::Status,
+        >;
+        async fn assign_role_to_user(
+            &self,
+            request: tonic::Request<super::CreateUserRoleRequestProto>,
+        ) -> std::result::Result<
+            tonic::Response<super::ApiResponseUserRole>,
+            tonic::Status,
+        >;
+        async fn remove_role_from_user(
+            &self,
+            request: tonic::Request<super::RemoveUserRoleRequestProto>,
+        ) -> std::result::Result<
+            tonic::Response<super::ApiResponseUserRoleEmpty>,
             tonic::Status,
         >;
     }
@@ -1183,6 +1288,98 @@ pub mod role_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = DeleteAllRolePermanentSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/role.RoleService/AssignRoleToUser" => {
+                    #[allow(non_camel_case_types)]
+                    struct AssignRoleToUserSvc<T: RoleService>(pub Arc<T>);
+                    impl<
+                        T: RoleService,
+                    > tonic::server::UnaryService<super::CreateUserRoleRequestProto>
+                    for AssignRoleToUserSvc<T> {
+                        type Response = super::ApiResponseUserRole;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::CreateUserRoleRequestProto>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as RoleService>::assign_role_to_user(&inner, request)
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = AssignRoleToUserSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/role.RoleService/RemoveRoleFromUser" => {
+                    #[allow(non_camel_case_types)]
+                    struct RemoveRoleFromUserSvc<T: RoleService>(pub Arc<T>);
+                    impl<
+                        T: RoleService,
+                    > tonic::server::UnaryService<super::RemoveUserRoleRequestProto>
+                    for RemoveRoleFromUserSvc<T> {
+                        type Response = super::ApiResponseUserRoleEmpty;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::RemoveUserRoleRequestProto>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as RoleService>::remove_role_from_user(&inner, request)
+                                    .await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = RemoveRoleFromUserSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

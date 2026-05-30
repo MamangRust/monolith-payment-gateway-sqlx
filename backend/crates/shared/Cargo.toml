@@ -41,4 +41,6 @@ utoipa-swagger-ui.workspace = true
 uuid.workspace = true
 sysinfo.workspace = true
 tokio.workspace = true
+moka.workspace = true
+bytes.workspace = true
 hex = "0.4.3"

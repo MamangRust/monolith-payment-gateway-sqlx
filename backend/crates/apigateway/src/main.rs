@@ -14,6 +14,7 @@ use tracing::info;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    shared::utils::configure_allocator();
     dotenv().ok();
 
     let is_dev = std::env::var("DEV_MODE")

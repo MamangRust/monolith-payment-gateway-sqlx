@@ -1,9 +1,11 @@
 use anyhow::{Context, Result};
 use shared::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
-        merchant::repository::query::DynMerchantQueryRepository,
-        saldo::repository::{command::DynSaldoCommandRepository, query::DynSaldoQueryRepository},
+        grpc::{
+            card::DynCardQueryGrpcRepository,
+            merchant::DynMerchantQueryGrpcRepository,
+            saldo::{DynSaldoCommandGrpcRepository, DynSaldoQueryGrpcRepository},
+        },
         transaction::{
             repository::{
                 command::DynTransactionCommandRepository,
@@ -36,25 +38,21 @@ use shared::{
         },
     },
     cache::CacheStore,
-    config::{ConnectionPool, RedisPool},
+    config::{ConnectionPool, RedisPool, GrpcClientConfig, GrpcServiceEndpoints},
     context::shared_resources::SharedResources,
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        card::query::CardQueryRepository,
-        merchant::query::MerchantQueryRepository,
-        saldo::{command::SaldoCommandRepository, query::SaldoQueryRepository},
-        transaction::{
-            command::TransactionCommandRepository,
-            query::TransactionQueryRepository,
-            stats::{
-                amount::TransactionStatsAmountRepository, method::TransactionStatsMethodRepository,
-                status::TransactionStatsStatusRepository,
-            },
-            statsbycard::{
-                amount::TransactionStatsAmountByCardRepository,
-                method::TransactionStatsMethodByCardRepository,
-                status::TransactionStatsStatusByCardRepository,
-            },
+    grpc_client::{CardQueryGrpcRepository, MerchantQueryGrpcRepository, SaldoGrpcRepository},
+    repository::transaction::{
+        command::TransactionCommandRepository,
+        query::TransactionQueryRepository,
+        stats::{
+            amount::TransactionStatsAmountRepository, method::TransactionStatsMethodRepository,
+            status::TransactionStatsStatusRepository,
+        },
+        statsbycard::{
+            amount::TransactionStatsAmountByCardRepository,
+            method::TransactionStatsMethodByCardRepository,
+            status::TransactionStatsStatusByCardRepository,
         },
     },
     service::transaction::{
@@ -132,9 +130,9 @@ impl fmt::Debug for DependenciesInject {
 }
 
 impl DependenciesInject {
-    pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
+    pub async fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
 
         let tracing_metrics = Arc::new(
             TracingMetricsCore::new("transaction-service").context("failed initialize tracing")?,
@@ -144,6 +142,25 @@ impl DependenciesInject {
             tracing_metrics,
             cache_store,
         };
+
+        // Load gRPC configuration
+        let grpc_config = GrpcClientConfig::from_env().context("Failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("Failed to load GrpcServiceEndpoints")?;
+
+        let card_channel = grpc_config
+            .connect(&grpc_endpoints.card, "card-service")
+            .await
+            .context("failed to connect card-service channel")?;
+
+        let merchant_channel = grpc_config
+            .connect(&grpc_endpoints.merchant, "merchant-service")
+            .await
+            .context("failed to connect merchant-service channel")?;
+
+        let saldo_channel = grpc_config
+            .connect(&grpc_endpoints.saldo, "saldo-service")
+            .await
+            .context("failed to connect saldo-service channel")?;
 
         let transaction_query_repo =
             Arc::new(TransactionQueryRepository::new(db.clone())) as DynTransactionQueryRepository;
@@ -156,13 +173,13 @@ impl DependenciesInject {
         let transaction_command_repo = Arc::new(TransactionCommandRepository::new(db.clone()))
             as DynTransactionCommandRepository;
         let merchant_query_repo =
-            Arc::new(MerchantQueryRepository::new(db.clone())) as DynMerchantQueryRepository;
+            Arc::new(MerchantQueryGrpcRepository::new(merchant_channel)) as DynMerchantQueryGrpcRepository;
         let saldo_query_repo =
-            Arc::new(SaldoQueryRepository::new(db.clone())) as DynSaldoQueryRepository;
+            Arc::new(SaldoGrpcRepository::new(saldo_channel.clone())) as DynSaldoQueryGrpcRepository;
         let saldo_command_repo =
-            Arc::new(SaldoCommandRepository::new(db.clone())) as DynSaldoCommandRepository;
+            Arc::new(SaldoGrpcRepository::new(saldo_channel)) as DynSaldoCommandGrpcRepository;
         let card_query_repo =
-            Arc::new(CardQueryRepository::new(db.clone())) as DynCardQueryRepository;
+            Arc::new(CardQueryGrpcRepository::new(card_channel)) as DynCardQueryGrpcRepository;
 
         let command_deps = TransactionCommandServiceDeps {
             query: transaction_query_repo.clone(),

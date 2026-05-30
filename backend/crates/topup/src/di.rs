@@ -1,8 +1,10 @@
 use anyhow::{Context, Result};
 use shared::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
-        saldo::repository::{command::DynSaldoCommandRepository, query::DynSaldoQueryRepository},
+        grpc::{
+            card::DynCardQueryGrpcRepository,
+            saldo::{DynSaldoCommandGrpcRepository, DynSaldoQueryGrpcRepository},
+        },
         topup::{
             repository::{
                 command::DynTopupCommandRepository,
@@ -33,23 +35,20 @@ use shared::{
         },
     },
     cache::CacheStore,
-    config::{ConnectionPool, RedisPool},
+    config::{ConnectionPool, RedisPool, GrpcClientConfig, GrpcServiceEndpoints},
     context::shared_resources::SharedResources,
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        card::query::CardQueryRepository,
-        saldo::{command::SaldoCommandRepository, query::SaldoQueryRepository},
-        topup::{
-            command::TopupCommandRepository,
-            query::TopupQueryRepository,
-            stats::{
-                amount::TopupStatsAmountRepository, method::TopupStatsMethodRepository,
-                status::TopupStatsStatusRepository,
-            },
-            statsbycard::{
-                amount::TopupStatsAmountByCardRepository, method::TopupStatsMethodByCardRepository,
-                status::TopupStatsStatusByCardRepository,
-            },
+    grpc_client::{CardQueryGrpcRepository, SaldoGrpcRepository},
+    repository::topup::{
+        command::TopupCommandRepository,
+        query::TopupQueryRepository,
+        stats::{
+            amount::TopupStatsAmountRepository, method::TopupStatsMethodRepository,
+            status::TopupStatsStatusRepository,
+        },
+        statsbycard::{
+            amount::TopupStatsAmountByCardRepository, method::TopupStatsMethodByCardRepository,
+            status::TopupStatsStatusByCardRepository,
         },
     },
     service::topup::{
@@ -117,9 +116,9 @@ impl fmt::Debug for DependenciesInject {
 }
 
 impl DependenciesInject {
-    pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
+    pub async fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
         let tracing_metrics = Arc::new(
             TracingMetricsCore::new("topup-service").context("failed initialize tracing")?,
         );
@@ -128,6 +127,20 @@ impl DependenciesInject {
             tracing_metrics,
             cache_store,
         };
+
+        // Load gRPC configuration
+        let grpc_config = GrpcClientConfig::from_env().context("Failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("Failed to load GrpcServiceEndpoints")?;
+
+        let card_channel = grpc_config
+            .connect(&grpc_endpoints.card, "card-service")
+            .await
+            .context("failed to connect card-service channel")?;
+
+        let saldo_channel = grpc_config
+            .connect(&grpc_endpoints.saldo, "saldo-service")
+            .await
+            .context("failed to connect saldo-service channel")?;
 
         let topup_query_repo =
             Arc::new(TopupQueryRepository::new(db.clone())) as DynTopupQueryRepository;
@@ -139,11 +152,11 @@ impl DependenciesInject {
         let topup_command_repo =
             Arc::new(TopupCommandRepository::new(db.clone())) as DynTopupCommandRepository;
         let card_query_repo =
-            Arc::new(CardQueryRepository::new(db.clone())) as DynCardQueryRepository;
+            Arc::new(CardQueryGrpcRepository::new(card_channel)) as DynCardQueryGrpcRepository;
         let saldo_query_repo =
-            Arc::new(SaldoQueryRepository::new(db.clone())) as DynSaldoQueryRepository;
+            Arc::new(SaldoGrpcRepository::new(saldo_channel.clone())) as DynSaldoQueryGrpcRepository;
         let saldo_command_repo =
-            Arc::new(SaldoCommandRepository::new(db.clone())) as DynSaldoCommandRepository;
+            Arc::new(SaldoGrpcRepository::new(saldo_channel)) as DynSaldoCommandGrpcRepository;
 
         let command_deps = TopupCommandServiceDeps {
             card_query: card_query_repo,

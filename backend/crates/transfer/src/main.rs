@@ -17,6 +17,7 @@ use transfer::{config::ServerConfig, service::TransferServiceImpl, state::AppSta
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    shared::utils::configure_allocator();
     let (server_config, state, telemetry) = setup().await.context("Failed to setup application")?;
 
     let (shutdown_tx, mut shutdown_rx) = broadcast::channel::<()>(1);

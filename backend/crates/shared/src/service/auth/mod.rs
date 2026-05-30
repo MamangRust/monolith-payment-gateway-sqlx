@@ -4,10 +4,11 @@ use crate::{
         hashing::DynHashing,
         jwt::DynJwtService,
         refresh_token::command::DynRefreshTokenCommandRepository,
-        role::repository::query::DynRoleQueryRepository,
         token::DynTokenService,
-        user::repository::{command::DynUserCommandRepository, query::DynUserQueryRepository},
-        user_roles::DynUserRoleCommandRepository,
+        grpc::{
+            user::{DynUserCommandGrpcRepository, DynUserQueryGrpcRepository},
+            role::{DynRoleQueryGrpcRepository, DynUserRoleGrpcRepository},
+        },
     },
     cache::CacheStore,
     domain::{
@@ -32,11 +33,11 @@ use tracing::{error, info, warn};
 
 #[derive(Clone)]
 pub struct AuthService {
-    query: DynUserQueryRepository,
-    command: DynUserCommandRepository,
+    query: DynUserQueryGrpcRepository,
+    command: DynUserCommandGrpcRepository,
     hashing: DynHashing,
-    role: DynRoleQueryRepository,
-    user_role: DynUserRoleCommandRepository,
+    role: DynRoleQueryGrpcRepository,
+    user_role: DynUserRoleGrpcRepository,
     refresh_command: DynRefreshTokenCommandRepository,
     jwt_config: DynJwtService,
     token: DynTokenService,
@@ -60,11 +61,11 @@ impl std::fmt::Debug for AuthService {
 }
 
 pub struct AuthServiceDeps {
-    pub query: DynUserQueryRepository,
-    pub command: DynUserCommandRepository,
+    pub query: DynUserQueryGrpcRepository,
+    pub command: DynUserCommandGrpcRepository,
     pub hashing: DynHashing,
-    pub role: DynRoleQueryRepository,
-    pub user_role: DynUserRoleCommandRepository,
+    pub role: DynRoleQueryGrpcRepository,
+    pub user_role: DynUserRoleGrpcRepository,
     pub refresh_command: DynRefreshTokenCommandRepository,
     pub jwt_config: DynJwtService,
     pub token: DynTokenService,

@@ -1,10 +1,13 @@
 use crate::{
     abstract_trait::{
         card::{
-            repository::{command::DynCardCommandRepository, query::DynCardQueryRepository},
+            repository::command::DynCardCommandRepository,
             service::command::CardCommandServiceTrait,
         },
-        user::repository::query::DynUserQueryRepository,
+        grpc::{
+            user::DynUserQueryGrpcRepository,
+            card::DynCardQueryGrpcRepository,
+        },
     },
     cache::CacheStore,
     context::shared_resources::SharedResources,
@@ -24,16 +27,16 @@ use tracing::{error, info};
 use validator::Validate;
 
 pub struct CardCommandService {
-    pub user_query: DynUserQueryRepository,
-    pub query: DynCardQueryRepository,
-    pub command: DynCardCommandRepository,
+    pub user_query: DynUserQueryGrpcRepository,
+    pub query: DynCardQueryGrpcRepository, // grpc client
+    pub command: DynCardCommandRepository, 
     pub tracing_metrics_core: TracingMetrics,
     pub cache_store: Arc<CacheStore>,
 }
 
 pub struct CardCommandServiceDeps {
-    pub user_query: DynUserQueryRepository,
-    pub query: DynCardQueryRepository,
+    pub user_query: DynUserQueryGrpcRepository,
+    pub query: DynCardQueryGrpcRepository,
     pub command: DynCardCommandRepository,
 }
 

@@ -2,22 +2,18 @@ use anyhow::{Context, Result};
 use shared::{
     abstract_trait::{
         hashing::DynHashing,
-        role::repository::query::DynRoleQueryRepository,
+        grpc::role::{DynRoleQueryGrpcRepository, DynUserRoleGrpcRepository},
         user::{
             repository::{command::DynUserCommandRepository, query::DynUserQueryRepository},
             service::{command::DynUserCommandService, query::DynUserQueryService},
         },
-        user_roles::DynUserRoleCommandRepository,
     },
     cache::CacheStore,
-    config::{ConnectionPool, Hashing, RedisPool},
+    config::{ConnectionPool, Hashing, RedisPool, GrpcClientConfig, GrpcServiceEndpoints},
     context::shared_resources::SharedResources,
+    grpc_client::{RoleQueryGrpcRepository, UserRoleGrpcRepository},
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        role::query::RoleQueryRepository,
-        user::{command::UserCommandRepository, query::UserQueryRepository},
-        user_role::UserRoleRepository,
-    },
+    repository::user::{command::UserCommandRepository, query::UserQueryRepository},
     service::user::{
         command::{UserCommandService, UserCommandServiceDeps},
         query::UserQueryService,
@@ -51,10 +47,10 @@ impl fmt::Debug for DependenciesInject {
 }
 
 impl DependenciesInject {
-    pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
+    pub async fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
 
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
         let hashing = Arc::new(Hashing::new()) as DynHashing;
         let tracing_metrics =
             Arc::new(TracingMetricsCore::new("user-service").context("failed initialize tracing")?);
@@ -64,12 +60,21 @@ impl DependenciesInject {
             cache_store,
         };
 
+        // Load gRPC configuration and balanced channel initialization
+        let grpc_config = GrpcClientConfig::from_env().context("failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("failed to load GrpcServiceEndpoints")?;
+
+        let role_channel = grpc_config
+            .connect(&grpc_endpoints.role, "role-service")
+            .await
+            .context("failed to connect role-service channel")?;
+
         let user_query_repo =
             Arc::new(UserQueryRepository::new(db.clone())) as DynUserQueryRepository;
         let role_query_repo =
-            Arc::new(RoleQueryRepository::new(db.clone())) as DynRoleQueryRepository;
+            Arc::new(RoleQueryGrpcRepository::new(role_channel.clone())) as DynRoleQueryGrpcRepository;
         let user_role_repo =
-            Arc::new(UserRoleRepository::new(db.clone())) as DynUserRoleCommandRepository;
+            Arc::new(UserRoleGrpcRepository::new(role_channel)) as DynUserRoleGrpcRepository;
         let user_command_repo =
             Arc::new(UserCommandRepository::new(db.clone())) as DynUserCommandRepository;
 

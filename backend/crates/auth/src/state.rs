@@ -44,6 +44,7 @@ impl AppState {
 
         let di_container = Arc::new(
             DependenciesInject::new(deps)
+                .await
                 .context("Failed to initialize dependency injection container")?,
         );
 

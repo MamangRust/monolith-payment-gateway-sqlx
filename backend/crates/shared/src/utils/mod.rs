@@ -9,6 +9,7 @@ mod otel;
 mod parse_datetime;
 mod random_card_number;
 mod trace_id;
+mod allocator;
 
 pub use self::api_key::generate_api_key;
 pub use self::gracefull::shutdown_signal;
@@ -24,3 +25,4 @@ pub use self::parse_datetime::{
 };
 pub use self::random_card_number::random_card_number;
 pub use self::trace_id::get_trace_id;
+pub use self::allocator::{configure_allocator, collect_memory};

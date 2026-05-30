@@ -4,11 +4,16 @@ use genproto::role::{
     ApiResponseRoleAll, ApiResponseRoleDelete, ApiResponseRoleDeleteAt, ApiResponsesRole,
     CreateRoleRequest, FindAllRoleRequest, FindByIdRoleRequest, FindByIdUserRoleRequest,
     UpdateRoleRequest, role_service_server::RoleService,
+    CreateUserRoleRequestProto, RemoveUserRoleRequestProto, UserRoleResponse,
+    ApiResponseUserRole, ApiResponseUserRoleEmpty,
 };
 use shared::{
-    domain::requests::role::{
-        CreateRoleRequest as DomainCreateRoleRequest, FindAllRoles,
-        UpdateRoleRequest as DomainUpdateRoleRequest,
+    domain::requests::{
+        role::{
+            CreateRoleRequest as DomainCreateRoleRequest, FindAllRoles,
+            UpdateRoleRequest as DomainUpdateRoleRequest,
+        },
+        user_role::{CreateUserRoleRequest, RemoveUserRoleRequest},
     },
     errors::{AppErrorGrpc, CircuitBreakerError},
 };
@@ -26,7 +31,7 @@ impl RoleServiceImpl {
         Self { state }
     }
 
-    async fn check_rate_limit(&self) -> Result<(), Status> {
+    async fn check_rate_limit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Status> {
         self.state.load_monitor.record_request();
 
         if self.state.circuit_breaker.is_open() {
@@ -36,8 +41,15 @@ impl RoleServiceImpl {
             ));
         }
 
-        match self.state.di_container.request_limiter.try_acquire() {
-            Ok(_permit) => Ok(()),
+        if self.state.di_container.cache_store.should_shed_load() {
+            warn!("Request rejected: critical memory pressure load shedding");
+            return Err(Status::unavailable(
+                "Service temporarily unavailable due to system overload.",
+            ));
+        }
+
+        match Arc::clone(&self.state.di_container.request_limiter).try_acquire_owned() {
+            Ok(permit) => Ok(permit),
             Err(_) => {
                 warn!("Request rejected: rate limit exceeded");
                 Err(Status::resource_exhausted(
@@ -55,7 +67,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindAllRoleRequest>,
     ) -> Result<Response<ApiResponsePaginationRole>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllRoles {
@@ -123,7 +135,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindByIdRoleRequest>,
     ) -> Result<Response<ApiResponseRole>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let role_id = req.role_id;
@@ -180,7 +192,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindAllRoleRequest>,
     ) -> Result<Response<ApiResponsePaginationRoleDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllRoles {
@@ -250,7 +262,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindAllRoleRequest>,
     ) -> Result<Response<ApiResponsePaginationRoleDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllRoles {
@@ -320,7 +332,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindByIdUserRoleRequest>,
     ) -> Result<Response<ApiResponsesRole>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let user_id = req.user_id;
@@ -376,7 +388,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<CreateRoleRequest>,
     ) -> Result<Response<ApiResponseRole>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         info!("Received create_role request");
@@ -429,7 +441,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<UpdateRoleRequest>,
     ) -> Result<Response<ApiResponseRole>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         info!("Received update_role request");
@@ -483,7 +495,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindByIdRoleRequest>,
     ) -> Result<Response<ApiResponseRoleDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         info!("Received trashed_role request");
@@ -532,7 +544,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindByIdRoleRequest>,
     ) -> Result<Response<ApiResponseRoleDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         info!("Received restore_role request");
@@ -581,7 +593,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         request: Request<FindByIdRoleRequest>,
     ) -> Result<Response<ApiResponseRoleDelete>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         info!("Received delete_role_permanent request");
@@ -629,7 +641,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseRoleAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         info!("Received restore_all_role request");
 
@@ -676,7 +688,7 @@ impl RoleService for RoleServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseRoleAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         info!("Received delete_all_role_permanent request");
 
@@ -711,6 +723,115 @@ impl RoleService for RoleServiceImpl {
                     }
                     CircuitBreakerError::Inner(inner) => {
                         error!(error = %inner, "delete_all_role_permanent failed");
+                    }
+                }
+                Err(e.into())
+            }
+        }
+    }
+
+    #[instrument(skip(self, request), fields(method = "assign_role_to_user"))]
+    async fn assign_role_to_user(
+        &self,
+        request: Request<CreateUserRoleRequestProto>,
+    ) -> Result<Response<ApiResponseUserRole>, Status> {
+        let _permit = self.check_rate_limit().await?;
+        let req = request.into_inner();
+        let domain_req = CreateUserRoleRequest {
+            user_id: req.user_id,
+            role_id: req.role_id,
+        };
+
+        let result = self
+            .state
+            .circuit_breaker
+            .call_async(|| async {
+                let row = self
+                    .state
+                    .di_container
+                    .user_role
+                    .assign_role_to_user(&domain_req)
+                    .await
+                    .map_err(AppErrorGrpc::from)?;
+
+                let created_at_str = row.created_at.map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();
+                let updated_at_str = row.updated_at.map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();
+
+                Ok(Response::new(ApiResponseUserRole {
+                    status: "success".to_string(),
+                    message: "Role assigned to user successfully".to_string(),
+                    data: Some(UserRoleResponse {
+                        user_role_id: row.user_role_id,
+                        user_id: row.user_id,
+                        role_id: row.role_id,
+                        created_at: created_at_str,
+                        updated_at: updated_at_str,
+                    }),
+                }))
+            })
+            .await;
+
+        match result {
+            Ok(resp) => {
+                info!("Role assigned to user successfully");
+                Ok(resp)
+            }
+            Err(e) => {
+                match &e {
+                    CircuitBreakerError::Open => {
+                        warn!("assign_role_to_user rejected: circuit breaker open");
+                    }
+                    CircuitBreakerError::Inner(inner) => {
+                        error!(error = %inner, "assign_role_to_user failed");
+                    }
+                }
+                Err(e.into())
+            }
+        }
+    }
+
+    #[instrument(skip(self, request), fields(method = "remove_role_from_user"))]
+    async fn remove_role_from_user(
+        &self,
+        request: Request<RemoveUserRoleRequestProto>,
+    ) -> Result<Response<ApiResponseUserRoleEmpty>, Status> {
+        let _permit = self.check_rate_limit().await?;
+        let req = request.into_inner();
+        let domain_req = RemoveUserRoleRequest {
+            user_id: req.user_id,
+            role_id: req.role_id,
+        };
+
+        let result = self
+            .state
+            .circuit_breaker
+            .call_async(|| async {
+                self.state
+                    .di_container
+                    .user_role
+                    .remove_role_from_user(&domain_req)
+                    .await
+                    .map_err(AppErrorGrpc::from)?;
+
+                Ok(Response::new(ApiResponseUserRoleEmpty {
+                    status: "success".to_string(),
+                    message: "Role removed from user successfully".to_string(),
+                }))
+            })
+            .await;
+
+        match result {
+            Ok(resp) => {
+                info!("Role removed from user successfully");
+                Ok(resp)
+            }
+            Err(e) => {
+                match &e {
+                    CircuitBreakerError::Open => {
+                        warn!("remove_role_from_user rejected: circuit breaker open");
+                    }
+                    CircuitBreakerError::Inner(inner) => {
+                        error!(error = %inner, "remove_role_from_user failed");
                     }
                 }
                 Err(e.into())

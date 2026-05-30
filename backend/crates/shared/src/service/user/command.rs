@@ -1,12 +1,11 @@
 use crate::{
     abstract_trait::{
         hashing::DynHashing,
-        role::repository::query::DynRoleQueryRepository,
         user::{
             repository::{command::DynUserCommandRepository, query::DynUserQueryRepository},
             service::command::UserCommandServiceTrait,
         },
-        user_roles::DynUserRoleCommandRepository,
+        grpc::role::{DynRoleQueryGrpcRepository, DynUserRoleGrpcRepository},
     },
     cache::CacheStore,
     context::shared_resources::SharedResources,
@@ -32,8 +31,8 @@ pub struct UserCommandService {
     pub query: DynUserQueryRepository,
     pub command: DynUserCommandRepository,
     pub hashing: DynHashing,
-    pub user_role: DynUserRoleCommandRepository,
-    pub role: DynRoleQueryRepository,
+    pub user_role: DynUserRoleGrpcRepository,
+    pub role: DynRoleQueryGrpcRepository,
     pub tracing_metrics_core: TracingMetrics,
     pub cache_store: Arc<CacheStore>,
 }
@@ -42,8 +41,8 @@ pub struct UserCommandServiceDeps {
     pub query: DynUserQueryRepository,
     pub command: DynUserCommandRepository,
     pub hashing: DynHashing,
-    pub user_role: DynUserRoleCommandRepository,
-    pub role: DynRoleQueryRepository,
+    pub user_role: DynUserRoleGrpcRepository,
+    pub role: DynRoleQueryGrpcRepository,
 }
 
 impl UserCommandService {

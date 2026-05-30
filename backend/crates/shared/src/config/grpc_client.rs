@@ -1,5 +1,6 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::time::Duration;
+use tonic::transport::{Channel, Endpoint};
 
 #[derive(Debug, Clone)]
 pub struct GrpcClientConfig {
@@ -87,5 +88,46 @@ impl GrpcClientConfig {
 
     pub fn rate_limit_duration(&self) -> Duration {
         Duration::from_secs(1)
+    }
+
+    pub async fn connect(&self, addr: &str, service: &str) -> Result<Channel> {
+        tracing::info!("Connecting (balanced) to {} at {}", service, addr);
+
+        let mut endpoints = Vec::with_capacity(self.pool_size);
+
+        for _ in 0..self.pool_size {
+            let ep = Endpoint::from_shared(addr.to_string())
+                .with_context(|| format!("Invalid gRPC address for {service}: {addr}"))?
+                .connect_timeout(self.connect_timeout())
+                .timeout(self.request_timeout())
+                .tcp_keepalive(self.tcp_keepalive())
+                .keep_alive_while_idle(self.keep_alive_while_idle)
+                .keep_alive_timeout(self.keepalive_timeout())
+                .http2_keep_alive_interval(self.http2_keepalive_interval())
+                .initial_connection_window_size(
+                    self.initial_connection_window_size_mb * 1024 * 1024,
+                )
+                .initial_stream_window_size(self.initial_stream_window_size_mb * 1024 * 1024)
+                .concurrency_limit(self.concurrency_per_connection)
+                .rate_limit(
+                    self.rate_limit_per_sec,
+                    self.rate_limit_duration(),
+                )
+                .tcp_nodelay(self.tcp_nodelay);
+
+            endpoints.push(ep);
+        }
+
+        let channel = Channel::balance_list(endpoints.into_iter());
+
+        tracing::info!(
+            "Successfully created balanced channel for {} (pool={}, concurrency={}, rate_limit={}/s)",
+            service,
+            self.pool_size,
+            self.concurrency_per_connection,
+            self.rate_limit_per_sec
+        );
+
+        Ok(channel)
     }
 }

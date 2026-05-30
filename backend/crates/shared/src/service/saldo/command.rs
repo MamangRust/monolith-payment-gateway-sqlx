@@ -1,10 +1,10 @@
 use crate::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
         saldo::{
             repository::command::DynSaldoCommandRepository,
             service::command::SaldoCommandServiceTrait,
         },
+        grpc::card::DynCardQueryGrpcRepository,
     },
     cache::CacheStore,
     context::shared_resources::SharedResources,
@@ -26,13 +26,13 @@ use validator::Validate;
 
 pub struct SaldoCommandService {
     pub command: DynSaldoCommandRepository,
-    pub card_query: DynCardQueryRepository,
+    pub card_query: DynCardQueryGrpcRepository,
     pub tracing_metrics_core: TracingMetrics,
     pub cache_store: Arc<CacheStore>,
 }
 
 pub struct SaldoCommandServiceDeps {
-    pub card_query: DynCardQueryRepository,
+    pub card_query: DynCardQueryGrpcRepository,
     pub command: DynSaldoCommandRepository,
 }
 

@@ -44,35 +44,36 @@ use shared::{
                 },
             },
         },
-        user::repository::query::DynUserQueryRepository,
+        grpc::{
+            user::DynUserQueryGrpcRepository,
+            card::DynCardQueryGrpcRepository,
+        },
     },
     cache::CacheStore,
-    config::{ConnectionPool, RedisPool},
+    config::{ConnectionPool, RedisPool, GrpcClientConfig, GrpcServiceEndpoints},
     context::shared_resources::SharedResources,
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        card::{
-            command::CardCommandRepository,
-            dashboard::{
-                balance::CardDashboardBalanceRepository, topup::CardDashboardTopupRepository,
-                transaction::CardDashboardTransactionRepository,
-                transfer::CardDashboardTransferRepository,
-                withdraw::CardDashboardWithdrawRepository,
-            },
-            query::CardQueryRepository,
-            stats::{
-                balance::CardStatsBalanceRepository, topup::CardStatsTopupRepository,
-                transaction::CardStatsTransactionRepository, transfer::CardStatsTransferRepository,
-                withdraw::CardStatsWithdrawRepository,
-            },
-            statsbycard::{
-                balance::CardStatsBalanceByCardRepository, topup::CardStatsTopupByCardRepository,
-                transaction::CardStatsTransactionByCardRepository,
-                transfer::CardStatsTransferByCardRepository,
-                withdraw::CardStatsWithdrawByCardRepository,
-            },
+    grpc_client::{CardQueryGrpcRepository, UserQueryGrpcRepository},
+    repository::card::{
+        command::CardCommandRepository,
+        dashboard::{
+            balance::CardDashboardBalanceRepository, topup::CardDashboardTopupRepository,
+            transaction::CardDashboardTransactionRepository,
+            transfer::CardDashboardTransferRepository,
+            withdraw::CardDashboardWithdrawRepository,
         },
-        user::query::UserQueryRepository,
+        query::CardQueryRepository,
+        stats::{
+            balance::CardStatsBalanceRepository, topup::CardStatsTopupRepository,
+            transaction::CardStatsTransactionRepository, transfer::CardStatsTransferRepository,
+            withdraw::CardStatsWithdrawRepository,
+        },
+        statsbycard::{
+            balance::CardStatsBalanceByCardRepository, topup::CardStatsTopupByCardRepository,
+            transaction::CardStatsTransactionByCardRepository,
+            transfer::CardStatsTransferByCardRepository,
+            withdraw::CardStatsWithdrawByCardRepository,
+        },
     },
     service::card::{
         command::{CardCommandService, CardCommandServiceDeps},
@@ -155,24 +156,43 @@ impl fmt::Debug for DependenciesInject {
 }
 
 impl DependenciesInject {
-    pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
+    pub async fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
 
         let tracing_metrics =
             Arc::new(TracingMetricsCore::new("card-service").context("failed initialize tracing")?);
-
-        let user_query_repo =
-            Arc::new(UserQueryRepository::new(db.clone())) as DynUserQueryRepository;
-        let card_query_repo =
-            Arc::new(CardQueryRepository::new(db.clone())) as DynCardQueryRepository;
-        let card_command_repo =
-            Arc::new(CardCommandRepository::new(db.clone())) as DynCardCommandRepository;
 
         let shared = SharedResources {
             tracing_metrics,
             cache_store,
         };
+
+        // Load gRPC configuration
+        let grpc_config = GrpcClientConfig::from_env().context("Failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("Failed to load GrpcServiceEndpoints")?;
+
+        let user_channel = grpc_config
+            .connect(&grpc_endpoints.user, "user-service")
+            .await
+            .context("failed to connect user-service channel")?;
+        
+        let card_channel = grpc_config
+            .connect(&grpc_endpoints.card, "card-service")
+            .await
+            .context("failed to connect card-service channel")?;
+
+        let user_query_repo =
+            Arc::new(UserQueryGrpcRepository::new(user_channel)) as DynUserQueryGrpcRepository;
+        
+        let card_query_repo =
+            Arc::new(CardQueryRepository::new(db.clone())) as DynCardQueryRepository;
+        
+        let card_query_grpc_repo =
+            Arc::new(CardQueryGrpcRepository::new(card_channel)) as DynCardQueryGrpcRepository;
+
+        let card_command_repo =
+            Arc::new(CardCommandRepository::new(db.clone())) as DynCardCommandRepository;
 
         let card_query = Arc::new(
             CardQueryService::new(card_query_repo.clone(), &shared)
@@ -181,7 +201,7 @@ impl DependenciesInject {
 
         let card_command_deps = CardCommandServiceDeps {
             user_query: user_query_repo.clone(),
-            query: card_query_repo.clone(),
+            query: card_query_grpc_repo.clone(), // Inject gRPC card query repo
             command: card_command_repo.clone(),
         };
         let card_command = Arc::new(

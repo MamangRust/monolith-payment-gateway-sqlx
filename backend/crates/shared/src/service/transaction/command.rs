@@ -1,13 +1,15 @@
 use crate::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
-        merchant::repository::query::DynMerchantQueryRepository,
-        saldo::repository::{command::DynSaldoCommandRepository, query::DynSaldoQueryRepository},
         transaction::{
             repository::{
                 command::DynTransactionCommandRepository, query::DynTransactionQueryRepository,
             },
             service::command::TransactionCommandServiceTrait,
+        },
+        grpc::{
+            card::DynCardQueryGrpcRepository,
+            merchant::DynMerchantQueryGrpcRepository,
+            saldo::{DynSaldoCommandGrpcRepository, DynSaldoQueryGrpcRepository},
         },
     },
     cache::CacheStore,
@@ -33,10 +35,10 @@ use validator::Validate;
 pub struct TransactionCommandService {
     pub query: DynTransactionQueryRepository,
     pub command: DynTransactionCommandRepository,
-    pub merchant_query: DynMerchantQueryRepository,
-    pub saldo_query: DynSaldoQueryRepository,
-    pub saldo_command: DynSaldoCommandRepository,
-    pub card_query: DynCardQueryRepository,
+    pub merchant_query: DynMerchantQueryGrpcRepository,
+    pub saldo_query: DynSaldoQueryGrpcRepository,
+    pub saldo_command: DynSaldoCommandGrpcRepository,
+    pub card_query: DynCardQueryGrpcRepository,
     pub tracing_metrics_core: TracingMetrics,
     pub cache_store: Arc<CacheStore>,
 }
@@ -44,10 +46,10 @@ pub struct TransactionCommandService {
 pub struct TransactionCommandServiceDeps {
     pub query: DynTransactionQueryRepository,
     pub command: DynTransactionCommandRepository,
-    pub merchant_query: DynMerchantQueryRepository,
-    pub saldo_query: DynSaldoQueryRepository,
-    pub saldo_command: DynSaldoCommandRepository,
-    pub card_query: DynCardQueryRepository,
+    pub merchant_query: DynMerchantQueryGrpcRepository,
+    pub saldo_query: DynSaldoQueryGrpcRepository,
+    pub saldo_command: DynSaldoCommandGrpcRepository,
+    pub card_query: DynCardQueryGrpcRepository,
 }
 
 impl TransactionCommandService {

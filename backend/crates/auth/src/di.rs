@@ -5,20 +5,17 @@ use shared::{
         hashing::DynHashing,
         jwt::DynJwtService,
         refresh_token::command::DynRefreshTokenCommandRepository,
-        role::repository::query::DynRoleQueryRepository,
         token::DynTokenService,
-        user::repository::{command::DynUserCommandRepository, query::DynUserQueryRepository},
-        user_roles::DynUserRoleCommandRepository,
+        grpc::{
+            user::{DynUserCommandGrpcRepository, DynUserQueryGrpcRepository},
+            role::{DynRoleQueryGrpcRepository, DynUserRoleGrpcRepository},
+        },
     },
     cache::CacheStore,
-    config::{ConnectionPool, RedisPool, ServiceLimiterConfig},
+    config::{ConnectionPool, RedisPool, ServiceLimiterConfig, GrpcClientConfig, GrpcServiceEndpoints},
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        refresh_token::RefreshTokenCommandRepository,
-        role::query::RoleQueryRepository,
-        user::{command::UserCommandRepository, query::UserQueryRepository},
-        user_role::UserRoleRepository,
-    },
+    grpc_client::{RoleQueryGrpcRepository, UserCommandGrpcRepository, UserQueryGrpcRepository, UserRoleGrpcRepository},
+    repository::refresh_token::RefreshTokenCommandRepository,
     service::{
         auth::{AuthService, AuthServiceDeps},
         token::TokenService,
@@ -58,7 +55,7 @@ pub struct DependenciesInjectDeps {
 }
 
 impl DependenciesInject {
-    pub fn new(deps: DependenciesInjectDeps) -> Result<Self> {
+    pub async fn new(deps: DependenciesInjectDeps) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
         let DependenciesInjectDeps {
             pool,
@@ -67,19 +64,29 @@ impl DependenciesInject {
             redis,
         } = deps;
 
-        let user_role =
-            Arc::new(UserRoleRepository::new(pool.clone())) as DynUserRoleCommandRepository;
+        // gRPC Clients configuration and balanced channel initialization
+        let grpc_config = GrpcClientConfig::from_env().context("failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("failed to load GrpcServiceEndpoints")?;
 
-        let user_query = Arc::new(UserQueryRepository::new(pool.clone())) as DynUserQueryRepository;
-        let user_command =
-            Arc::new(UserCommandRepository::new(pool.clone())) as DynUserCommandRepository;
+        let user_channel = grpc_config
+            .connect(&grpc_endpoints.user, "user-service")
+            .await
+            .context("failed to connect user-service channel")?;
+        
+        let role_channel = grpc_config
+            .connect(&grpc_endpoints.role, "role-service")
+            .await
+            .context("failed to connect role-service channel")?;
 
-        let role = Arc::new(RoleQueryRepository::new(pool.clone())) as DynRoleQueryRepository;
+        let user_query = Arc::new(UserQueryGrpcRepository::new(user_channel.clone())) as DynUserQueryGrpcRepository;
+        let user_command = Arc::new(UserCommandGrpcRepository::new(user_channel)) as DynUserCommandGrpcRepository;
+        let role = Arc::new(RoleQueryGrpcRepository::new(role_channel.clone())) as DynRoleQueryGrpcRepository;
+        let user_role = Arc::new(UserRoleGrpcRepository::new(role_channel)) as DynUserRoleGrpcRepository;
 
         let refresh_command = Arc::new(RefreshTokenCommandRepository::new(pool.clone()))
             as DynRefreshTokenCommandRepository;
 
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
 
         let tracing_metrics =
             Arc::new(TracingMetricsCore::new("auth-service").context("failed initialize tracing")?);

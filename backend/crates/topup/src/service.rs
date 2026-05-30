@@ -33,7 +33,7 @@ impl TopupServiceImpl {
         Self { state }
     }
 
-    async fn check_rate_limit(&self) -> Result<(), Status> {
+    async fn check_rate_limit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Status> {
         self.state.load_monitor.record_request();
 
         if self.state.circuit_breaker.is_open() {
@@ -43,8 +43,15 @@ impl TopupServiceImpl {
             ));
         }
 
-        match self.state.di_container.request_limiter.try_acquire() {
-            Ok(_permit) => Ok(()),
+        if self.state.di_container.cache_store.should_shed_load() {
+            warn!("Request rejected: critical memory pressure load shedding");
+            return Err(Status::unavailable(
+                "Service temporarily unavailable due to system overload.",
+            ));
+        }
+
+        match Arc::clone(&self.state.di_container.request_limiter).try_acquire_owned() {
+            Ok(permit) => Ok(permit),
             Err(_) => {
                 warn!("Request rejected: rate limit exceeded");
                 Err(Status::resource_exhausted(
@@ -67,7 +74,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindAllTopupRequest>,
     ) -> Result<Response<ApiResponsePaginationTopup>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTopups {
@@ -140,7 +147,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindAllTopupByCardNumberRequest>,
     ) -> Result<Response<ApiResponsePaginationTopup>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -211,7 +218,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindByIdTopupRequest>,
     ) -> Result<Response<ApiResponseTopup>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let topup_id = req.topup_id;
@@ -267,7 +274,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindMonthlyTopupStatus>,
     ) -> Result<Response<ApiResponseTopupMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = MonthTopupStatus {
@@ -335,7 +342,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatus>,
     ) -> Result<Response<ApiResponseTopupYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -391,7 +398,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindMonthlyTopupStatus>,
     ) -> Result<Response<ApiResponseTopupMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = MonthTopupStatus {
@@ -459,7 +466,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatus>,
     ) -> Result<Response<ApiResponseTopupYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -515,7 +522,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindMonthlyTopupStatusCardNumber>,
     ) -> Result<Response<ApiResponseTopupMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -588,7 +595,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatusCardNumber>,
     ) -> Result<Response<ApiResponseTopupYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -660,7 +667,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindMonthlyTopupStatusCardNumber>,
     ) -> Result<Response<ApiResponseTopupMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -733,7 +740,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatusCardNumber>,
     ) -> Result<Response<ApiResponseTopupYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -803,7 +810,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatus>,
     ) -> Result<Response<ApiResponseTopupMonthMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -858,7 +865,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatus>,
     ) -> Result<Response<ApiResponseTopupYearMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -913,7 +920,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatus>,
     ) -> Result<Response<ApiResponseTopupMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -968,7 +975,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupStatus>,
     ) -> Result<Response<ApiResponseTopupYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -1023,7 +1030,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupCardNumber>,
     ) -> Result<Response<ApiResponseTopupMonthMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1094,7 +1101,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupCardNumber>,
     ) -> Result<Response<ApiResponseTopupYearMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1165,7 +1172,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupCardNumber>,
     ) -> Result<Response<ApiResponseTopupMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1236,7 +1243,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindYearTopupCardNumber>,
     ) -> Result<Response<ApiResponseTopupYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1306,7 +1313,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindByCardNumberTopupRequest>,
     ) -> Result<Response<ApiResponsesTopup>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1368,7 +1375,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindAllTopupRequest>,
     ) -> Result<Response<ApiResponsePaginationTopupDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTopups {
@@ -1440,7 +1447,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindAllTopupRequest>,
     ) -> Result<Response<ApiResponsePaginationTopupDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTopups {
@@ -1509,7 +1516,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<CreateTopupRequest>,
     ) -> Result<Response<ApiResponseTopup>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1569,7 +1576,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<UpdateTopupRequest>,
     ) -> Result<Response<ApiResponseTopup>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let topup_id = req.topup_id;
@@ -1628,7 +1635,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindByIdTopupRequest>,
     ) -> Result<Response<ApiResponseTopupDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let topup_id = req.topup_id;
@@ -1680,7 +1687,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindByIdTopupRequest>,
     ) -> Result<Response<ApiResponseTopupDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let topup_id = req.topup_id;
@@ -1732,7 +1739,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         request: Request<FindByIdTopupRequest>,
     ) -> Result<Response<ApiResponseTopupDelete>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let topup_id = req.topup_id;
@@ -1787,7 +1794,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseTopupAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state
@@ -1836,7 +1843,7 @@ impl TopupService for TopupServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseTopupAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state

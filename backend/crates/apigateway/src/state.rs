@@ -41,7 +41,7 @@ impl AppState {
         redis.ping().await.context("Failed to ping Redis server")?;
 
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
 
         let rate_limiter_middleware =
             Arc::new(RateLimiter::new(redis.pool.clone())) as DynRateLimitMiddleware;

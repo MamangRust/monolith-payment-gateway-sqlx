@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use shared::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
+        grpc::card::DynCardQueryGrpcRepository,
         saldo::{
             repository::{
                 command::DynSaldoCommandRepository,
@@ -18,16 +18,14 @@ use shared::{
         },
     },
     cache::CacheStore,
-    config::{ConnectionPool, RedisPool},
+    config::{ConnectionPool, RedisPool, GrpcClientConfig, GrpcServiceEndpoints},
     context::shared_resources::SharedResources,
+    grpc_client::CardQueryGrpcRepository,
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        card::query::CardQueryRepository,
-        saldo::{
-            command::SaldoCommandRepository,
-            query::SaldoQueryRepository,
-            stats::{balance::SaldoBalanceRepository, total::SaldoTotalBalanceRepository},
-        },
+    repository::saldo::{
+        command::SaldoCommandRepository,
+        query::SaldoQueryRepository,
+        stats::{balance::SaldoBalanceRepository, total::SaldoTotalBalanceRepository},
     },
     service::saldo::{
         command::{SaldoCommandService, SaldoCommandServiceDeps},
@@ -67,10 +65,10 @@ impl fmt::Debug for DependenciesInject {
 }
 
 impl DependenciesInject {
-    pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
+    pub async fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
 
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
         let tracing_metrics = Arc::new(
             TracingMetricsCore::new("saldo-service").context("failed initialize tracing")?,
         );
@@ -79,6 +77,15 @@ impl DependenciesInject {
             tracing_metrics,
             cache_store,
         };
+
+        // Load gRPC configuration and balanced channel initialization
+        let grpc_config = GrpcClientConfig::from_env().context("Failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("Failed to load GrpcServiceEndpoints")?;
+
+        let card_channel = grpc_config
+            .connect(&grpc_endpoints.card, "card-service")
+            .await
+            .context("failed to connect card-service channel")?;
 
         let saldo_query_repo =
             Arc::new(SaldoQueryRepository::new(db.clone())) as DynSaldoQueryRepository;
@@ -90,7 +97,7 @@ impl DependenciesInject {
         let saldo_command_repo =
             Arc::new(SaldoCommandRepository::new(db.clone())) as DynSaldoCommandRepository;
         let card_query_repo =
-            Arc::new(CardQueryRepository::new(db.clone())) as DynCardQueryRepository;
+            Arc::new(CardQueryGrpcRepository::new(card_channel)) as DynCardQueryGrpcRepository;
 
         let command_service_deps = SaldoCommandServiceDeps {
             card_query: card_query_repo,

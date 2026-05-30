@@ -1,12 +1,14 @@
 use crate::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
-        saldo::repository::{command::DynSaldoCommandRepository, query::DynSaldoQueryRepository},
         withdraw::{
             repository::{
                 command::DynWithdrawCommandRepository, query::DynWithdrawQueryRepository,
             },
             service::command::WithdrawCommandServiceTrait,
+        },
+        grpc::{
+            card::DynCardQueryGrpcRepository,
+            saldo::{DynSaldoCommandGrpcRepository, DynSaldoQueryGrpcRepository},
         },
     },
     cache::CacheStore,
@@ -33,9 +35,9 @@ use validator::Validate;
 pub struct WithdrawCommandService {
     pub query: DynWithdrawQueryRepository,
     pub command: DynWithdrawCommandRepository,
-    pub card_query: DynCardQueryRepository,
-    pub saldo_query: DynSaldoQueryRepository,
-    pub saldo_command: DynSaldoCommandRepository,
+    pub card_query: DynCardQueryGrpcRepository,
+    pub saldo_query: DynSaldoQueryGrpcRepository,
+    pub saldo_command: DynSaldoCommandGrpcRepository,
     pub tracing_metrics_core: TracingMetrics,
     pub cache_store: Arc<CacheStore>,
 }
@@ -43,9 +45,9 @@ pub struct WithdrawCommandService {
 pub struct WithdrawCommandServiceDeps {
     pub query: DynWithdrawQueryRepository,
     pub command: DynWithdrawCommandRepository,
-    pub card_query: DynCardQueryRepository,
-    pub saldo_query: DynSaldoQueryRepository,
-    pub saldo_command: DynSaldoCommandRepository,
+    pub card_query: DynCardQueryGrpcRepository,
+    pub saldo_query: DynSaldoQueryGrpcRepository,
+    pub saldo_command: DynSaldoCommandGrpcRepository,
 }
 
 impl WithdrawCommandService {

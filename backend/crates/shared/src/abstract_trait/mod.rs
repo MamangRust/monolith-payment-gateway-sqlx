@@ -15,3 +15,4 @@ pub mod transfer;
 pub mod user;
 pub mod user_roles;
 pub mod withdraw;
+pub mod grpc;

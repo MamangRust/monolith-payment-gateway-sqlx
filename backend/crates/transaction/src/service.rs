@@ -38,7 +38,7 @@ impl TransactionServiceImpl {
         Self { state }
     }
 
-    async fn check_rate_limit(&self) -> Result<(), Status> {
+    async fn check_rate_limit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Status> {
         self.state.load_monitor.record_request();
 
         if self.state.circuit_breaker.is_open() {
@@ -48,8 +48,15 @@ impl TransactionServiceImpl {
             ));
         }
 
-        match self.state.di_container.request_limiter.try_acquire() {
-            Ok(_permit) => Ok(()),
+        if self.state.di_container.cache_store.should_shed_load() {
+            warn!("Request rejected: critical memory pressure load shedding");
+            return Err(Status::unavailable(
+                "Service temporarily unavailable due to system overload.",
+            ));
+        }
+
+        match Arc::clone(&self.state.di_container.request_limiter).try_acquire_owned() {
+            Ok(permit) => Ok(permit),
             Err(_) => {
                 warn!("Request rejected: rate limit exceeded");
                 Err(Status::resource_exhausted(
@@ -72,7 +79,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindAllTransactionRequest>,
     ) -> Result<Response<ApiResponsePaginationTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTransactions {
@@ -145,7 +152,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindAllTransactionCardNumberRequest>,
     ) -> Result<Response<ApiResponsePaginationTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -216,7 +223,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByIdTransactionRequest>,
     ) -> Result<Response<ApiResponseTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transaction_id = req.transaction_id;
@@ -274,7 +281,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindMonthlyTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -337,7 +344,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -396,7 +403,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindMonthlyTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -459,7 +466,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -516,7 +523,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindMonthlyTransactionStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransactionMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -589,7 +596,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransactionYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -661,7 +668,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindMonthlyTransactionStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransactionMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -734,7 +741,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransactionYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -804,7 +811,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionMonthMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -859,7 +866,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionYearMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -914,7 +921,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -969,7 +976,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindYearTransactionStatus>,
     ) -> Result<Response<ApiResponseTransactionYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -1025,7 +1032,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByYearCardNumberTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionMonthMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1096,7 +1103,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByYearCardNumberTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionYearMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1167,7 +1174,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByYearCardNumberTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1238,7 +1245,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByYearCardNumberTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1305,7 +1312,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindTransactionByMerchantIdRequest>,
     ) -> Result<Response<ApiResponseTransactions>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1365,7 +1372,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindAllTransactionRequest>,
     ) -> Result<Response<ApiResponsePaginationTransactionDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTransactions {
@@ -1437,7 +1444,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindAllTransactionRequest>,
     ) -> Result<Response<ApiResponsePaginationTransactionDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTransactions {
@@ -1507,7 +1514,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<CreateTransactionRequest>,
     ) -> Result<Response<ApiResponseTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1577,7 +1584,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<UpdateTransactionRequest>,
     ) -> Result<Response<ApiResponseTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transaction_id = req.transaction_id;
@@ -1649,7 +1656,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByIdTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transaction_id = req.transaction_id;
@@ -1704,7 +1711,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByIdTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transaction_id = req.transaction_id;
@@ -1759,7 +1766,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         request: Request<FindByIdTransactionRequest>,
     ) -> Result<Response<ApiResponseTransactionDelete>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transaction_id = req.transaction_id;
@@ -1817,7 +1824,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseTransactionAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state
@@ -1866,7 +1873,7 @@ impl TransactionService for TransactionServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseTransactionAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state

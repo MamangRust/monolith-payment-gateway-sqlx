@@ -4,6 +4,7 @@ pub mod config;
 pub mod context;
 pub mod domain;
 pub mod errors;
+pub mod grpc_client;
 pub mod model;
 pub mod observability;
 pub mod repository;

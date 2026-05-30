@@ -33,6 +33,7 @@ impl AppState {
 
         let di_container = Arc::new(
             DependenciesInject::new(pool.clone(), redis.clone())
+                .await
                 .context("Failed to initialize dependency injection container")?,
         );
 

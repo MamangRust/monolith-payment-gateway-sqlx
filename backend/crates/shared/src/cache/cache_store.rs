@@ -6,20 +6,57 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::sync::Arc;
 use tokio::time::Instant;
 use tracing::{debug, error, info, warn};
+use moka::future::Cache;
 
 use crate::observability::{CacheMetrics, CacheOperation};
+use crate::config::LocalCacheConfig;
+use crate::resilience::{MemoryPressureMonitor, PressureLevel};
 
 #[derive(Clone)]
 pub struct CacheStore {
     redis_pool: Arc<Pool>,
     metrics: CacheMetrics,
+    local_cache: Cache<String, Arc<bytes::Bytes>>,
+    memory_monitor: Arc<MemoryPressureMonitor>,
 }
 
 impl CacheStore {
-    pub fn new(redis_pool: Pool, metrics: CacheMetrics) -> Self {
+    pub fn new(
+        redis_pool: Pool,
+        metrics: CacheMetrics,
+        local_config: &LocalCacheConfig,
+    ) -> Self {
+        let local_cache = Cache::builder()
+            .max_capacity(local_config.max_capacity)
+            .time_to_live(std::time::Duration::from_secs(local_config.time_to_live_secs))
+            .time_to_idle(std::time::Duration::from_secs(local_config.time_to_idle_secs))
+            .build();
+
+        let memory_monitor = Arc::new(MemoryPressureMonitor::new());
+
+        let mm_clone = memory_monitor.clone();
+        let local_cache_clone = local_cache.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
+            loop {
+                interval.tick().await;
+                let level = mm_clone.update();
+                if level == PressureLevel::High {
+                    warn!("⚠️ High memory pressure detected! Running active memory collection...");
+                    crate::utils::collect_memory();
+                } else if level == PressureLevel::Critical {
+                    warn!("🚨 CRITICAL memory pressure detected! Flushing local cache and reclaiming memory...");
+                    local_cache_clone.invalidate_all();
+                    crate::utils::collect_memory();
+                }
+            }
+        });
+
         Self {
             redis_pool: Arc::new(redis_pool),
             metrics,
+            local_cache,
+            memory_monitor,
         }
     }
 
@@ -39,6 +76,25 @@ impl CacheStore {
     {
         let start = Instant::now();
 
+        // 1. Check local LRU cache
+        if let Some(bytes) = self.local_cache.get(key).await {
+            let duration = start.elapsed().as_secs_f64();
+            match serde_json::from_slice::<T>(&bytes) {
+                Ok(parsed) => {
+                    self.metrics.record_hit(CacheOperation::Get, duration);
+                    debug!("Local LRU Cache hit for key: {}", key);
+                    return Some(parsed);
+                }
+                Err(e) => {
+                    error!(
+                        "Failed to deserialize local cache value for key '{}': {:?}",
+                        key, e
+                    );
+                }
+            }
+        }
+
+        // 2. LRU miss -> go to Redis
         let mut conn = match self.get_conn().await {
             Some(c) => c,
             None => {
@@ -54,21 +110,27 @@ impl CacheStore {
         let duration = start.elapsed().as_secs_f64();
 
         match result {
-            Ok(Some(data)) => match serde_json::from_str::<T>(&data) {
-                Ok(parsed) => {
-                    self.metrics.record_hit(CacheOperation::Get, duration);
-                    debug!("Cache hit for key: {}", key);
-                    Some(parsed)
+            Ok(Some(data)) => {
+                // Save raw bytes to local cache
+                let bytes = Arc::new(bytes::Bytes::from(data.clone().into_bytes()));
+                self.local_cache.insert(key.to_string(), bytes).await;
+
+                match serde_json::from_str::<T>(&data) {
+                    Ok(parsed) => {
+                        self.metrics.record_miss(CacheOperation::Get, duration);
+                        debug!("Cache hit from Redis for key: {}", key);
+                        Some(parsed)
+                    }
+                    Err(e) => {
+                        error!(
+                            "Failed to deserialize cached value for key '{}': {:?}",
+                            key, e
+                        );
+                        self.metrics.record_error(CacheOperation::Get, duration);
+                        None
+                    }
                 }
-                Err(e) => {
-                    error!(
-                        "Failed to deserialize cached value for key '{}': {:?}",
-                        key, e
-                    );
-                    self.metrics.record_error(CacheOperation::Get, duration);
-                    None
-                }
-            },
+            }
             Ok(None) => {
                 self.metrics.record_miss(CacheOperation::Get, duration);
                 debug!("Cache miss for key: {}", key);
@@ -109,6 +171,10 @@ impl CacheStore {
             return;
         }
 
+        // Save to local cache
+        let bytes = Arc::new(bytes::Bytes::from(json_data.clone().into_bytes()));
+        self.local_cache.insert(key.to_string(), bytes).await;
+
         if let Some(mut conn) = self.get_conn().await {
             let result: redis::RedisResult<()> = conn.set_ex(key, json_data, ttl as u64).await;
             let duration = start.elapsed().as_secs_f64();
@@ -131,6 +197,9 @@ impl CacheStore {
 
     pub async fn delete_from_cache(&self, key: &str) {
         let start = Instant::now();
+
+        // Invalidate local cache
+        self.local_cache.invalidate(key).await;
 
         if let Some(mut conn) = self.get_conn().await {
             let result = redis::cmd("DEL")
@@ -160,6 +229,9 @@ impl CacheStore {
     pub async fn clear_expired(&self) -> Result<usize, String> {
         let start = Instant::now();
         info!("🧹 Clearing expired cache entries...");
+
+        // Trigger local cache cleanup
+        self.local_cache.run_pending_tasks().await;
 
         let mut conn = match self.get_conn().await {
             Some(c) => c,
@@ -229,6 +301,9 @@ impl CacheStore {
     pub async fn invalidate_pattern(&self, pattern: &str) -> Result<usize> {
         let start = Instant::now();
         info!("🗑️  Invalidating cache pattern: {}", pattern);
+
+        // Flushes entire local cache when invalidating pattern (since it's a wildcard)
+        self.local_cache.invalidate_all();
 
         let mut conn = self.get_conn().await.ok_or_else(|| {
             self.metrics
@@ -356,7 +431,6 @@ impl CacheStore {
             stats.hit_rate = (stats.keyspace_hits as f64 / total_requests as f64) * 100.0;
         }
 
-        // Catat metrik keberhasilan setelah operasi selesai
         let duration = start.elapsed().as_secs_f64();
         self.metrics
             .record_success(CacheOperation::GetStats, duration);
@@ -367,6 +441,19 @@ impl CacheStore {
 
     pub fn get_ref_count(&self) -> usize {
         Arc::strong_count(&self.redis_pool)
+    }
+
+    pub fn flush_local_cache(&self) {
+        self.local_cache.invalidate_all();
+        info!("🧹 Local LRU cache flushed");
+    }
+
+    pub fn local_cache_entry_count(&self) -> u64 {
+        self.local_cache.entry_count()
+    }
+
+    pub fn should_shed_load(&self) -> bool {
+        self.memory_monitor.should_shed_load()
     }
 }
 

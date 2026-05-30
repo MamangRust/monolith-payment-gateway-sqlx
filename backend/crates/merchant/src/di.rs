@@ -42,33 +42,31 @@ use shared::{
                 transactions::DynMerchantTransactionService,
             },
         },
-        user::repository::query::DynUserQueryRepository,
+        grpc::user::DynUserQueryGrpcRepository,
     },
     cache::CacheStore,
-    config::{ConnectionPool, RedisPool},
+    config::{ConnectionPool, RedisPool, GrpcClientConfig, GrpcServiceEndpoints},
     context::shared_resources::SharedResources,
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::{
-        merchant::{
-            command::MerchantCommandRepository,
-            query::MerchantQueryRepository,
-            stats::{
-                amount::MerchantStatsAmountRepository, method::MerchantStatsMethodRepository,
-                totalamount::MerchantStatsTotalAmountRepository,
-            },
-            statsbyapikey::{
-                amount::MerchantStatsAmountByApiKeyRepository,
-                method::MerchantStatsMethodByApiKeyRepository,
-                totalamount::MerchantStatsTotalAmountByApiKeyRepository,
-            },
-            statsbymerchant::{
-                amount::MerchantStatsAmountByMerchantRepository,
-                method::MerchantStatsMethodByMerchantRepository,
-                totalamount::MerchantStatsTotalAmountByMerchantRepository,
-            },
-            transactions::MerchantTransactionRepository,
+    grpc_client::UserQueryGrpcRepository,
+    repository::merchant::{
+        command::MerchantCommandRepository,
+        query::MerchantQueryRepository,
+        stats::{
+            amount::MerchantStatsAmountRepository, method::MerchantStatsMethodRepository,
+            totalamount::MerchantStatsTotalAmountRepository,
         },
-        user::query::UserQueryRepository,
+        statsbyapikey::{
+            amount::MerchantStatsAmountByApiKeyRepository,
+            method::MerchantStatsMethodByApiKeyRepository,
+            totalamount::MerchantStatsTotalAmountByApiKeyRepository,
+        },
+        statsbymerchant::{
+            amount::MerchantStatsAmountByMerchantRepository,
+            method::MerchantStatsMethodByMerchantRepository,
+            totalamount::MerchantStatsTotalAmountByMerchantRepository,
+        },
+        transactions::MerchantTransactionRepository,
     },
     service::merchant::{
         command::MerchantCommandService,
@@ -185,9 +183,9 @@ impl fmt::Debug for DependenciesInject {
 }
 
 impl DependenciesInject {
-    pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
+    pub async fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
 
         let tracing_metrics = Arc::new(
             TracingMetricsCore::new("merchant-service").context("failed initialize tracing")?,
@@ -197,6 +195,15 @@ impl DependenciesInject {
             tracing_metrics,
             cache_store,
         };
+
+        // Load gRPC configuration
+        let grpc_config = GrpcClientConfig::from_env().context("Failed to load GrpcClientConfig")?;
+        let grpc_endpoints = GrpcServiceEndpoints::init().context("Failed to load GrpcServiceEndpoints")?;
+
+        let user_channel = grpc_config
+            .connect(&grpc_endpoints.user, "user-service")
+            .await
+            .context("failed to connect user-service channel")?;
 
         // query
         let merchant_query_repo =
@@ -216,7 +223,7 @@ impl DependenciesInject {
 
         // command
         let user_query_repo =
-            Arc::new(UserQueryRepository::new(db.clone())) as DynUserQueryRepository;
+            Arc::new(UserQueryGrpcRepository::new(user_channel)) as DynUserQueryGrpcRepository;
         let merchant_command_repo =
             Arc::new(MerchantCommandRepository::new(db.clone())) as DynMerchantCommandRepository;
         let merchant_command = Arc::new(

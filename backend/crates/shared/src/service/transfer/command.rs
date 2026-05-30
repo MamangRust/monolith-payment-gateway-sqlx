@@ -1,12 +1,14 @@
 use crate::{
     abstract_trait::{
-        card::repository::query::DynCardQueryRepository,
-        saldo::repository::{command::DynSaldoCommandRepository, query::DynSaldoQueryRepository},
         transfer::{
             repository::{
                 command::DynTransferCommandRepository, query::DynTransferQueryRepository,
             },
             service::command::TransferCommandServiceTrait,
+        },
+        grpc::{
+            card::DynCardQueryGrpcRepository,
+            saldo::{DynSaldoCommandGrpcRepository, DynSaldoQueryGrpcRepository},
         },
     },
     cache::CacheStore,
@@ -28,9 +30,9 @@ use tracing::{error, info};
 use validator::Validate;
 
 pub struct TransferCommandService {
-    pub card_query: DynCardQueryRepository,
-    pub saldo_query: DynSaldoQueryRepository,
-    pub saldo_command: DynSaldoCommandRepository,
+    pub card_query: DynCardQueryGrpcRepository,
+    pub saldo_query: DynSaldoQueryGrpcRepository,
+    pub saldo_command: DynSaldoCommandGrpcRepository,
     pub query: DynTransferQueryRepository,
     pub command: DynTransferCommandRepository,
     pub tracing_metrics_core: TracingMetrics,
@@ -38,9 +40,9 @@ pub struct TransferCommandService {
 }
 
 pub struct TransferCommandServiceDeps {
-    pub card_query: DynCardQueryRepository,
-    pub saldo_query: DynSaldoQueryRepository,
-    pub saldo_command: DynSaldoCommandRepository,
+    pub card_query: DynCardQueryGrpcRepository,
+    pub saldo_query: DynSaldoQueryGrpcRepository,
+    pub saldo_command: DynSaldoCommandGrpcRepository,
     pub query: DynTransferQueryRepository,
     pub command: DynTransferCommandRepository,
 }

@@ -1,212 +1,232 @@
 DO $$
 BEGIN
-    -- Check if data already exists
+    -- Check if data already exists to avoid redundant inserts
     IF NOT EXISTS (SELECT 1 FROM users LIMIT 1) THEN
         
         -- ====================================================================
-        -- SEED ROLES
+        -- 1. SEED ROLES
         -- ====================================================================
+        RAISE NOTICE '🌱 Seeding Roles...';
         INSERT INTO roles (role_name) VALUES
         ('ROLE_ADMIN'),
-        ('ROLE_USER'),
         ('ROLE_MERCHANT'),
-        ('ROLE_PREMIUM')
+        ('ROLE_MANAGER'),
+        ('ROLE_USER')
         ON CONFLICT (role_name) DO NOTHING;
 
         -- ====================================================================
-        -- SEED USERS (50 users)
-        -- Password: bcrypt hash of "password123"
+        -- 2. SEED USERS (40 Users: 20 Active, 20 Trashed)
+        -- Password: bcrypt hash of "password"
         -- ====================================================================
-        INSERT INTO users (firstname, lastname, email, password) VALUES
-        ('John', 'Doe', 'john.doe@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Jane', 'Smith', 'jane.smith@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Bob', 'Johnson', 'bob.johnson@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Alice', 'Williams', 'alice.williams@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Charlie', 'Brown', 'charlie.brown@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Diana', 'Davis', 'diana.davis@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Eve', 'Miller', 'eve.miller@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Frank', 'Wilson', 'frank.wilson@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Grace', 'Moore', 'grace.moore@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK'),
-        ('Henry', 'Taylor', 'henry.taylor@example.com', '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyYqYV5kqIwK')
+        RAISE NOTICE '🌱 Seeding Users...';
+        INSERT INTO users (user_id, firstname, lastname, email, password, deleted_at)
+        SELECT 
+            i,
+            'User' || i,
+            'Last' || i,
+            'user_' || i || '@example.com',
+            '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
+            CASE WHEN i <= 20 THEN CURRENT_TIMESTAMP ELSE NULL END
+        FROM generate_series(1, 40) as i
         ON CONFLICT (email) DO NOTHING;
 
+        -- Reset sequence for users
+        SELECT setval('users_user_id_seq', (SELECT MAX(user_id) FROM users));
+
         -- ====================================================================
-        -- SEED USER ROLES (Assign roles to users)
+        -- 3. SEED USER ROLES
         -- ====================================================================
+        RAISE NOTICE '🌱 Seeding User Roles...';
         INSERT INTO user_roles (user_id, role_id)
         SELECT u.user_id, r.role_id
         FROM users u
         CROSS JOIN roles r
-        WHERE u.user_id <= 3 AND r.role_name = 'admin'
+        WHERE u.user_id = 1 AND r.role_name = 'ROLE_ADMIN'
         ON CONFLICT DO NOTHING;
 
         INSERT INTO user_roles (user_id, role_id)
         SELECT u.user_id, r.role_id
         FROM users u
         CROSS JOIN roles r
-        WHERE u.user_id > 3 AND r.role_name = 'user'
+        WHERE u.user_id BETWEEN 2 AND 10 AND r.role_name = 'ROLE_MERCHANT'
+        ON CONFLICT DO NOTHING;
+
+        INSERT INTO user_roles (user_id, role_id)
+        SELECT u.user_id, r.role_id
+        FROM users u
+        CROSS JOIN roles r
+        WHERE u.user_id > 10 AND r.role_name = 'ROLE_USER'
         ON CONFLICT DO NOTHING;
 
         -- ====================================================================
-        -- SEED CARDS (100 cards, ~10 per user)
+        -- 4. SEED CARDS (40 Cards: 20 Active, 20 Trashed)
         -- ====================================================================
-        INSERT INTO cards (user_id, card_number, card_type, expire_date, cvv, card_provider)
+        RAISE NOTICE '🌱 Seeding Cards...';
+        INSERT INTO cards (card_id, user_id, card_number, card_type, expire_date, cvv, card_provider, deleted_at)
         SELECT 
-            ((n - 1) % 10) + 1 as user_id,
-            LPAD((4000000000000000 + n)::TEXT, 16, '0') as card_number,
-            CASE (n % 3)
-                WHEN 0 THEN 'debit'
-                WHEN 1 THEN 'credit'
-                ELSE 'prepaid'
-            END as card_type,
-            (CURRENT_DATE + ((n % 5) + 1) * INTERVAL '1 year')::DATE as expire_date,
-            LPAD((100 + (n % 900))::TEXT, 3, '0') as cvv,
-            CASE (n % 4)
-                WHEN 0 THEN 'Visa'
-                WHEN 1 THEN 'Mastercard'
-                WHEN 2 THEN 'American Express'
-                ELSE 'Discover'
-            END as card_provider
-        FROM generate_series(1, 100) as n
+            i,
+            i,
+            LPAD((5234810000000000 + i)::TEXT, 16, '0'),
+            CASE WHEN i % 2 = 0 THEN 'debit' ELSE 'credit' END,
+            (CURRENT_DATE + INTERVAL '5 years')::DATE,
+            LPAD((100 + (i % 900))::TEXT, 3, '0'),
+            CASE (i % 3)
+                WHEN 0 THEN 'bri'
+                WHEN 1 THEN 'mandiri'
+                ELSE 'bni'
+            END,
+            CASE WHEN i > 20 THEN CURRENT_TIMESTAMP ELSE NULL END
+        FROM generate_series(1, 40) as i
         ON CONFLICT (card_number) DO NOTHING;
 
-        -- ====================================================================
-        -- SEED SALDOS (Balance for each card)
-        -- ====================================================================
-        INSERT INTO saldos (card_number, total_balance, withdraw_amount)
-        SELECT 
-            card_number,
-            (1000000 + (card_id * 50000)) as total_balance,
-            0 as withdraw_amount
-        FROM cards
-        ON CONFLICT DO NOTHING;
+        -- Reset sequence for cards
+        SELECT setval('cards_card_id_seq', (SELECT MAX(card_id) FROM cards));
 
         -- ====================================================================
-        -- SEED MERCHANTS (20 merchants)
+        -- 5. SEED SALDOS (40 Saldos: 20 Active, 20 Trashed)
         -- ====================================================================
-        INSERT INTO merchants (name, api_key, user_id, status)
+        RAISE NOTICE '🌱 Seeding Saldos...';
+        INSERT INTO saldos (saldo_id, card_number, total_balance, withdraw_amount, deleted_at)
         SELECT 
-            CASE n
-                WHEN 1 THEN 'Amazon Store'
-                WHEN 2 THEN 'Walmart Supermarket'
-                WHEN 3 THEN 'Best Buy Electronics'
-                WHEN 4 THEN 'Target Retail'
-                WHEN 5 THEN 'Apple Store'
-                WHEN 6 THEN 'Starbucks Coffee'
-                WHEN 7 THEN 'McDonalds'
-                WHEN 8 THEN 'Nike Store'
-                WHEN 9 THEN 'Zara Fashion'
-                WHEN 10 THEN 'Spotify Premium'
-                WHEN 11 THEN 'Netflix Streaming'
-                WHEN 12 THEN 'Uber Rides'
-                WHEN 13 THEN 'Airbnb Stays'
-                WHEN 14 THEN 'Steam Games'
-                WHEN 15 THEN 'PlayStation Store'
-                WHEN 16 THEN 'Google Play'
-                WHEN 17 THEN 'App Store'
-                WHEN 18 THEN 'Microsoft Store'
-                WHEN 19 THEN 'Adobe Creative'
-                ELSE 'Generic Merchant ' || n
-            END as name,
-            'api_key_' || MD5(random()::TEXT) as api_key,
-            ((n - 1) % 10) + 1 as user_id,
-            'active' as status
-        FROM generate_series(1, 20) as n
+            i,
+            c.card_number,
+            1000000 + (i * 250000) as total_balance,
+            0 as withdraw_amount,
+            CASE WHEN i > 20 THEN CURRENT_TIMESTAMP ELSE NULL END
+        FROM generate_series(1, 40) as i
+        JOIN cards c ON c.card_id = i
+        ON CONFLICT DO NOTHING;
+
+        -- Reset sequence for saldos
+        SELECT setval('saldos_saldo_id_seq', (SELECT MAX(saldo_id) FROM saldos));
+
+        -- ====================================================================
+        -- 6. SEED MERCHANTS (40 Merchants: 20 Active, 20 Trashed)
+        -- ====================================================================
+        RAISE NOTICE '🌱 Seeding Merchants...';
+        INSERT INTO merchants (merchant_id, name, api_key, user_id, status, deleted_at)
+        SELECT 
+            i + 1 as merchant_id,
+            (ARRAY['Blue', 'Green', 'Red', 'Yellow', 'Fast', 'Smart', 'Global', 'Local', 'Happy', 'Bright'])[(i % 10) + 1] || ' ' ||
+            (ARRAY['Shop', 'Store', 'Mart', 'Market', 'Hub', 'Center', 'Place', 'Corner', 'Zone', 'Point'])[((i / 10) % 10) + 1] as name,
+            'api_key_' || MD5((i + 1)::TEXT) as api_key,
+            (i % 40) + 1 as user_id,
+            CASE (i % 3)
+                WHEN 0 THEN 'pending'
+                WHEN 1 THEN 'active'
+                ELSE 'deactive'
+            END as status,
+            CASE WHEN i >= 20 THEN CURRENT_TIMESTAMP ELSE NULL END as deleted_at
+        FROM generate_series(0, 39) as i
         ON CONFLICT (api_key) DO NOTHING;
 
+        -- Reset sequence for merchants
+        SELECT setval('merchants_merchant_id_seq', (SELECT MAX(merchant_id) FROM merchants));
+
         -- ====================================================================
-        -- SEED TOPUPS (1000 topups - last 30 days)
+        -- 7. SEED TOPUPS (40 Topups: 20 Active, 20 Trashed)
         -- ====================================================================
-        INSERT INTO topups (card_number, topup_amount, topup_method, topup_time, status)
+        RAISE NOTICE '🌱 Seeding Topups...';
+        INSERT INTO topups (topup_id, card_number, topup_amount, topup_method, topup_time, status, deleted_at)
         SELECT 
+            i + 1 as topup_id,
             c.card_number,
-            (50000 + (n % 20) * 25000) as topup_amount,
-            CASE (n % 4)
-                WHEN 0 THEN 'bank_transfer'
-                WHEN 1 THEN 'credit_card'
-                WHEN 2 THEN 'e-wallet'
-                ELSE 'cash'
+            1000000 + (i * 200000) as topup_amount,
+            CASE (i % 3)
+                WHEN 0 THEN 'Bank Alpha'
+                WHEN 1 THEN 'Bank Beta'
+                ELSE 'Bank Gamma'
             END as topup_method,
-            (CURRENT_TIMESTAMP - ((n % 30) || ' days')::INTERVAL - ((n % 24) || ' hours')::INTERVAL) as topup_time,
-            CASE WHEN n % 20 = 0 THEN 'pending' ELSE 'completed' END as status
-        FROM generate_series(1, 1000) as n
-        CROSS JOIN LATERAL (
-            SELECT card_number FROM cards ORDER BY RANDOM() LIMIT 1
-        ) c
+            (CURRENT_DATE - (i || ' days')::INTERVAL)::TIMESTAMP as topup_time,
+            CASE (i % 3)
+                WHEN 0 THEN 'pending'
+                WHEN 1 THEN 'success'
+                ELSE 'failed'
+            END as status,
+            CASE WHEN i >= 20 THEN CURRENT_TIMESTAMP ELSE NULL END as deleted_at
+        FROM generate_series(0, 39) as i
+        JOIN cards c ON c.card_id = (i % 40) + 1
         ON CONFLICT DO NOTHING;
 
+        -- Reset sequence for topups
+        SELECT setval('topups_topup_id_seq', (SELECT MAX(topup_id) FROM topups));
+
         -- ====================================================================
-        -- SEED TRANSACTIONS (5000 transactions - last 60 days)
+        -- 8. SEED TRANSACTIONS (40 Transactions: 20 Active, 20 Trashed)
         -- ====================================================================
-        INSERT INTO transactions (card_number, amount, payment_method, merchant_id, transaction_time, status)
+        RAISE NOTICE '🌱 Seeding Transactions...';
+        INSERT INTO transactions (transaction_id, card_number, amount, payment_method, merchant_id, transaction_time, status, deleted_at)
         SELECT 
+            i + 1 as transaction_id,
             c.card_number,
-            (10000 + (n % 50) * 5000) as amount,
-            CASE (n % 5)
-                WHEN 0 THEN 'credit_card'
-                WHEN 1 THEN 'debit_card'
-                WHEN 2 THEN 'e-wallet'
-                WHEN 3 THEN 'bank_transfer'
-                ELSE 'qr_code'
-            END as payment_method,
-            ((n % 20) + 1) as merchant_id,
-            (CURRENT_TIMESTAMP - ((n % 60) || ' days')::INTERVAL - ((n % 24) || ' hours')::INTERVAL) as transaction_time,
-            CASE WHEN n % 100 = 0 THEN 'failed' WHEN n % 50 = 0 THEN 'pending' ELSE 'completed' END as status
-        FROM generate_series(1, 5000) as n
-        CROSS JOIN LATERAL (
-            SELECT card_number FROM cards ORDER BY RANDOM() LIMIT 1
-        ) c
+            50000 + (i * 20000) as amount,
+            (ARRAY['Bank Alpha', 'Bank Beta', 'Bank Gamma'])[(i % 3) + 1] as payment_method,
+            (i % 40) + 1 as merchant_id,
+            (CURRENT_DATE - (i || ' days')::INTERVAL)::TIMESTAMP as transaction_time,
+            (ARRAY['pending', 'success', 'failed'])[(i % 3) + 1] as status,
+            CASE WHEN i < 20 THEN CURRENT_TIMESTAMP ELSE NULL END as deleted_at
+        FROM generate_series(0, 39) as i
+        JOIN cards c ON c.card_id = (i % 40) + 1
         ON CONFLICT DO NOTHING;
 
+        -- Reset sequence for transactions
+        SELECT setval('transactions_transaction_id_seq', (SELECT MAX(transaction_id) FROM transactions));
+
         -- ====================================================================
-        -- SEED TRANSFERS (500 transfers - last 30 days)
+        -- 9. SEED TRANSFERS (40 Transfers: 20 Active, 20 Trashed)
         -- ====================================================================
-        INSERT INTO transfers (transfer_from, transfer_to, transfer_amount, transfer_time, status)
+        RAISE NOTICE '🌱 Seeding Transfers...';
+        INSERT INTO transfers (transfer_id, transfer_from, transfer_to, transfer_amount, transfer_time, status, deleted_at)
         SELECT 
+            i + 1 as transfer_id,
             c1.card_number as transfer_from,
             c2.card_number as transfer_to,
-            (20000 + (n % 30) * 10000) as transfer_amount,
-            (CURRENT_TIMESTAMP - ((n % 30) || ' days')::INTERVAL - ((n % 24) || ' hours')::INTERVAL) as transfer_time,
-            CASE WHEN n % 50 = 0 THEN 'pending' ELSE 'completed' END as status
-        FROM generate_series(1, 500) as n
-        CROSS JOIN LATERAL (
-            SELECT card_number FROM cards ORDER BY RANDOM() LIMIT 1
-        ) c1
-        CROSS JOIN LATERAL (
-            SELECT card_number FROM cards WHERE card_number != c1.card_number ORDER BY RANDOM() LIMIT 1
-        ) c2
+            50000 + (i * 20000) as transfer_amount,
+            (CURRENT_DATE - (i || ' days')::INTERVAL)::TIMESTAMP as transfer_time,
+            (ARRAY['pending', 'success', 'failed'])[(i % 3) + 1] as status,
+            CASE WHEN i < 20 THEN CURRENT_TIMESTAMP ELSE NULL END as deleted_at
+        FROM generate_series(0, 39) as i
+        JOIN cards c1 ON c1.card_id = (i % 40) + 1
+        JOIN cards c2 ON c2.card_id = ((i + 1) % 40) + 1
         ON CONFLICT DO NOTHING;
 
+        -- Reset sequence for transfers
+        SELECT setval('transfers_transfer_id_seq', (SELECT MAX(transfer_id) FROM transfers));
+
         -- ====================================================================
-        -- SEED WITHDRAWS (800 withdraws - last 30 days)
+        -- 10. SEED WITHDRAWS (40 Withdraws: 20 Active, 20 Trashed)
         -- ====================================================================
-        INSERT INTO withdraws (card_number, withdraw_amount, withdraw_time, status)
+        RAISE NOTICE '🌱 Seeding Withdraws...';
+        INSERT INTO withdraws (withdraw_id, card_number, withdraw_amount, withdraw_time, status, deleted_at)
         SELECT 
+            i + 1 as withdraw_id,
             c.card_number,
-            (100000 + (n % 25) * 20000) as withdraw_amount,
-            (CURRENT_TIMESTAMP - ((n % 30) || ' days')::INTERVAL - ((n % 24) || ' hours')::INTERVAL) as withdraw_time,
-            CASE WHEN n % 40 = 0 THEN 'pending' ELSE 'completed' END as status
-        FROM generate_series(1, 800) as n
-        CROSS JOIN LATERAL (
-            SELECT card_number FROM cards ORDER BY RANDOM() LIMIT 1
-        ) c
+            50000 + (i * 20000) as withdraw_amount,
+            (CURRENT_DATE - (i || ' days')::INTERVAL)::TIMESTAMP as withdraw_time,
+            (ARRAY['pending', 'success', 'failed'])[(i % 3) + 1] as status,
+            CASE WHEN i < 20 THEN CURRENT_TIMESTAMP ELSE NULL END as deleted_at
+        FROM generate_series(0, 39) as i
+        JOIN cards c ON c.card_id = (i % 40) + 1
         ON CONFLICT DO NOTHING;
+
+        -- Reset sequence for withdraws
+        SELECT setval('withdraws_withdraw_id_seq', (SELECT MAX(withdraw_id) FROM withdraws));
 
         -- ====================================================================
         -- SUCCESS MESSAGE
         -- ====================================================================
         RAISE NOTICE '✅ Database seeded successfully!';
-        RAISE NOTICE '   - 10 users created';
-        RAISE NOTICE '   - 100 cards created';
-        RAISE NOTICE '   - 20 merchants created';
-        RAISE NOTICE '   - 1,000 topups created';
-        RAISE NOTICE '   - 5,000 transactions created';
-        RAISE NOTICE '   - 500 transfers created';
-        RAISE NOTICE '   - 800 withdraws created';
+        RAISE NOTICE '   - 40 users created';
+        RAISE NOTICE '   - 40 cards created';
+        RAISE NOTICE '   - 40 merchants created';
+        RAISE NOTICE '   - 40 topups created';
+        RAISE NOTICE '   - 40 transactions created';
+        RAISE NOTICE '   - 40 transfers created';
+        RAISE NOTICE '   - 40 withdraws created';
         RAISE NOTICE '';
         RAISE NOTICE '📝 Default credentials:';
-        RAISE NOTICE '   Email: john.doe@example.com';
-        RAISE NOTICE '   Password: password123';
+        RAISE NOTICE '   Email format: user_[1-40]@example.com';
+        RAISE NOTICE '   Password: password';
         
     ELSE
         RAISE NOTICE '⚠️  Data already exists, skipping seed';

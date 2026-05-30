@@ -37,7 +37,7 @@ impl WithdrawServiceImpl {
     pub fn new(state: Arc<AppState>) -> Self {
         Self { state }
     }
-    async fn check_rate_limit(&self) -> Result<(), Status> {
+    async fn check_rate_limit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Status> {
         self.state.load_monitor.record_request();
 
         if self.state.circuit_breaker.is_open() {
@@ -47,8 +47,15 @@ impl WithdrawServiceImpl {
             ));
         }
 
-        match self.state.di_container.request_limiter.try_acquire() {
-            Ok(_permit) => Ok(()),
+        if self.state.di_container.cache_store.should_shed_load() {
+            warn!("Request rejected: critical memory pressure load shedding");
+            return Err(Status::unavailable(
+                "Service temporarily unavailable due to system overload.",
+            ));
+        }
+
+        match Arc::clone(&self.state.di_container.request_limiter).try_acquire_owned() {
+            Ok(permit) => Ok(permit),
             Err(_) => {
                 warn!("Request rejected: rate limit exceeded");
                 Err(Status::resource_exhausted(
@@ -71,7 +78,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindAllWithdrawRequest>,
     ) -> Result<Response<ApiResponsePaginationWithdraw>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllWithdraws {
@@ -144,7 +151,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindAllWithdrawByCardNumberRequest>,
     ) -> Result<Response<ApiResponsePaginationWithdraw>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -215,7 +222,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindByIdWithdrawRequest>,
     ) -> Result<Response<ApiResponseWithdraw>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let withdraw_id = req.withdraw_id;
@@ -271,7 +278,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindMonthlyWithdrawStatus>,
     ) -> Result<Response<ApiResponseWithdrawMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -334,7 +341,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawStatus>,
     ) -> Result<Response<ApiResponseWithdrawYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -390,7 +397,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindMonthlyWithdrawStatus>,
     ) -> Result<Response<ApiResponseWithdrawMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -453,7 +460,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawStatus>,
     ) -> Result<Response<ApiResponseWithdrawYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -510,7 +517,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindMonthlyWithdrawStatusCardNumber>,
     ) -> Result<Response<ApiResponseWithdrawMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -583,7 +590,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawStatusCardNumber>,
     ) -> Result<Response<ApiResponseWithdrawYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -655,7 +662,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindMonthlyWithdrawStatusCardNumber>,
     ) -> Result<Response<ApiResponseWithdrawMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -728,7 +735,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawStatusCardNumber>,
     ) -> Result<Response<ApiResponseWithdrawYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -798,7 +805,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawStatus>,
     ) -> Result<Response<ApiResponseWithdrawMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -853,7 +860,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawStatus>,
     ) -> Result<Response<ApiResponseWithdrawYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -909,7 +916,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawCardNumber>,
     ) -> Result<Response<ApiResponseWithdrawMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -980,7 +987,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindYearWithdrawCardNumber>,
     ) -> Result<Response<ApiResponseWithdrawYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1050,7 +1057,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindByCardNumberRequest>,
     ) -> Result<Response<ApiResponsesWithdraw>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1109,7 +1116,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindAllWithdrawRequest>,
     ) -> Result<Response<ApiResponsePaginationWithdrawDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllWithdraws {
@@ -1181,7 +1188,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindAllWithdrawRequest>,
     ) -> Result<Response<ApiResponsePaginationWithdrawDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllWithdraws {
@@ -1251,7 +1258,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<CreateWithdrawRequest>,
     ) -> Result<Response<ApiResponseWithdraw>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1318,7 +1325,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<UpdateWithdrawRequest>,
     ) -> Result<Response<ApiResponseWithdraw>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let withdraw_id = req.withdraw_id;
@@ -1387,7 +1394,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindByIdWithdrawRequest>,
     ) -> Result<Response<ApiResponseWithdrawDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let withdraw_id = req.withdraw_id;
@@ -1439,7 +1446,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindByIdWithdrawRequest>,
     ) -> Result<Response<ApiResponseWithdrawDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let withdraw_id = req.withdraw_id;
@@ -1491,7 +1498,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         request: Request<FindByIdWithdrawRequest>,
     ) -> Result<Response<ApiResponseWithdrawDelete>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let withdraw_id = req.withdraw_id;
@@ -1545,7 +1552,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseWithdrawAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state
@@ -1590,7 +1597,7 @@ impl WithdrawService for WithdrawServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseWithdrawAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state

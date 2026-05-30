@@ -5,7 +5,7 @@ use crate::{
             repository::command::DynMerchantCommandRepository,
             service::command::MerchantCommandServiceTrait,
         },
-        user::repository::query::DynUserQueryRepository,
+        grpc::user::DynUserQueryGrpcRepository,
     },
     cache::CacheStore,
     context::shared_resources::SharedResources,
@@ -28,7 +28,7 @@ use validator::Validate;
 
 pub struct MerchantCommandService {
     pub command: DynMerchantCommandRepository,
-    pub user_query: DynUserQueryRepository,
+    pub user_query: DynUserQueryGrpcRepository,
     pub tracing_metrics_core: TracingMetrics,
     pub cache_store: Arc<CacheStore>,
 }
@@ -36,7 +36,7 @@ pub struct MerchantCommandService {
 impl MerchantCommandService {
     pub fn new(
         command: DynMerchantCommandRepository,
-        user_query: DynUserQueryRepository,
+        user_query: DynUserQueryGrpcRepository,
         shared: &SharedResources,
     ) -> Result<Self> {
         Ok(Self {

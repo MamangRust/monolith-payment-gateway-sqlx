@@ -35,7 +35,7 @@ impl MerchantServiceImpl {
         Self { state }
     }
 
-    async fn check_rate_limit(&self) -> Result<(), Status> {
+    async fn check_rate_limit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Status> {
         self.state.load_monitor.record_request();
 
         if self.state.circuit_breaker.is_open() {
@@ -45,8 +45,15 @@ impl MerchantServiceImpl {
             ));
         }
 
-        match self.state.di_container.request_limiter.try_acquire() {
-            Ok(_permit) => Ok(()),
+        if self.state.di_container.cache_store.should_shed_load() {
+            warn!("Request rejected: critical memory pressure load shedding");
+            return Err(Status::unavailable(
+                "Service temporarily unavailable due to system overload.",
+            ));
+        }
+
+        match Arc::clone(&self.state.di_container.request_limiter).try_acquire_owned() {
+            Ok(permit) => Ok(permit),
             Err(_) => {
                 warn!("Request rejected: rate limit exceeded");
                 Err(Status::resource_exhausted(
@@ -69,7 +76,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindAllMerchantRequest>,
     ) -> Result<Response<ApiResponsePaginationMerchant>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllMerchants {
@@ -136,7 +143,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindByIdMerchantRequest>,
     ) -> Result<Response<ApiResponseMerchant>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -188,7 +195,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindByApiKeyRequest>,
     ) -> Result<Response<ApiResponseMerchant>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -245,7 +252,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindAllMerchantRequest>,
     ) -> Result<Response<ApiResponsePaginationMerchantTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllMerchantTransactions {
@@ -312,7 +319,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchant>,
     ) -> Result<Response<ApiResponseMerchantMonthlyPaymentMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -364,7 +371,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchant>,
     ) -> Result<Response<ApiResponseMerchantYearlyPaymentMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -416,7 +423,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchant>,
     ) -> Result<Response<ApiResponseMerchantMonthlyAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -468,7 +475,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchant>,
     ) -> Result<Response<ApiResponseMerchantYearlyAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -520,7 +527,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchant>,
     ) -> Result<Response<ApiResponseMerchantMonthlyTotalAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -572,7 +579,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchant>,
     ) -> Result<Response<ApiResponseMerchantYearlyTotalAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -630,7 +637,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindAllMerchantTransaction>,
     ) -> Result<Response<ApiResponsePaginationMerchantTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -696,7 +703,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantById>,
     ) -> Result<Response<ApiResponseMerchantMonthlyPaymentMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -760,7 +767,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantById>,
     ) -> Result<Response<ApiResponseMerchantYearlyPaymentMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -824,7 +831,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantById>,
     ) -> Result<Response<ApiResponseMerchantMonthlyAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -888,7 +895,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantById>,
     ) -> Result<Response<ApiResponseMerchantYearlyAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -952,7 +959,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantById>,
     ) -> Result<Response<ApiResponseMerchantMonthlyTotalAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1016,7 +1023,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantById>,
     ) -> Result<Response<ApiResponseMerchantYearlyTotalAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1082,7 +1089,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindAllMerchantApikey>,
     ) -> Result<Response<ApiResponsePaginationMerchantTransaction>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1145,7 +1152,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantByApikey>,
     ) -> Result<Response<ApiResponseMerchantMonthlyPaymentMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1208,7 +1215,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantByApikey>,
     ) -> Result<Response<ApiResponseMerchantYearlyPaymentMethod>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1271,7 +1278,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantByApikey>,
     ) -> Result<Response<ApiResponseMerchantMonthlyAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1331,7 +1338,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantByApikey>,
     ) -> Result<Response<ApiResponseMerchantYearlyAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1391,7 +1398,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantByApikey>,
     ) -> Result<Response<ApiResponseMerchantMonthlyTotalAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1454,7 +1461,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindYearMerchantByApikey>,
     ) -> Result<Response<ApiResponseMerchantYearlyTotalAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let api_key = req.api_key.clone();
@@ -1513,7 +1520,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindByMerchantUserIdRequest>,
     ) -> Result<Response<ApiResponsesMerchant>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let user_id = req.user_id;
@@ -1570,7 +1577,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindAllMerchantRequest>,
     ) -> Result<Response<ApiResponsePaginationMerchantDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllMerchants {
@@ -1642,7 +1649,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindAllMerchantRequest>,
     ) -> Result<Response<ApiResponsePaginationMerchantDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllMerchants {
@@ -1709,7 +1716,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<CreateMerchantRequest>,
     ) -> Result<Response<ApiResponseMerchant>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let user_id = req.user_id;
@@ -1765,7 +1772,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<UpdateMerchantRequest>,
     ) -> Result<Response<ApiResponseMerchant>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1823,7 +1830,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindByIdMerchantRequest>,
     ) -> Result<Response<ApiResponseMerchantDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1875,7 +1882,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindByIdMerchantRequest>,
     ) -> Result<Response<ApiResponseMerchantDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1927,7 +1934,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         request: Request<FindByIdMerchantRequest>,
     ) -> Result<Response<ApiResponseMerchantDelete>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let merchant_id = req.merchant_id;
@@ -1981,7 +1988,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseMerchantAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state
@@ -2026,7 +2033,7 @@ impl MerchantService for MerchantServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseMerchantAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state

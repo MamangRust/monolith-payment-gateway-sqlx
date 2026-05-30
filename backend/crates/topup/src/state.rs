@@ -30,9 +30,9 @@ impl AppState {
         let redis = RedisPool::new(&config).context("Failed to connect to Redis")?;
 
         redis.ping().await.context("Failed to ping Redis server")?;
-
         let di_container = Arc::new(
             DependenciesInject::new(pool.clone(), redis.clone())
+                .await
                 .context("Failed to initialize dependency injection container")?,
         );
 

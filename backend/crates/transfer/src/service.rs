@@ -34,7 +34,7 @@ impl TransferServiceImpl {
     pub fn new(state: Arc<AppState>) -> Self {
         Self { state }
     }
-    async fn check_rate_limit(&self) -> Result<(), Status> {
+    async fn check_rate_limit(&self) -> Result<tokio::sync::OwnedSemaphorePermit, Status> {
         self.state.load_monitor.record_request();
 
         if self.state.circuit_breaker.is_open() {
@@ -44,8 +44,15 @@ impl TransferServiceImpl {
             ));
         }
 
-        match self.state.di_container.request_limiter.try_acquire() {
-            Ok(_permit) => Ok(()),
+        if self.state.di_container.cache_store.should_shed_load() {
+            warn!("Request rejected: critical memory pressure load shedding");
+            return Err(Status::unavailable(
+                "Service temporarily unavailable due to system overload.",
+            ));
+        }
+
+        match Arc::clone(&self.state.di_container.request_limiter).try_acquire_owned() {
+            Ok(permit) => Ok(permit),
             Err(_) => {
                 warn!("Request rejected: rate limit exceeded");
                 Err(Status::resource_exhausted(
@@ -68,7 +75,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindAllTransferRequest>,
     ) -> Result<Response<ApiResponsePaginationTransfer>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTransfers {
@@ -135,7 +142,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByIdTransferRequest>,
     ) -> Result<Response<ApiResponseTransfer>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_id = req.transfer_id;
@@ -191,7 +198,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindMonthlyTransferStatus>,
     ) -> Result<Response<ApiResponseTransferMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -254,7 +261,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindYearTransferStatus>,
     ) -> Result<Response<ApiResponseTransferYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -310,7 +317,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindMonthlyTransferStatus>,
     ) -> Result<Response<ApiResponseTransferMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -373,7 +380,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindYearTransferStatus>,
     ) -> Result<Response<ApiResponseTransferYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -430,7 +437,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindMonthlyTransferStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransferMonthStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -503,7 +510,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindYearTransferStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransferYearStatusSuccess>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -575,7 +582,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindMonthlyTransferStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransferMonthStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -648,7 +655,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindYearTransferStatusCardNumber>,
     ) -> Result<Response<ApiResponseTransferYearStatusFailed>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -718,7 +725,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindYearTransferStatus>,
     ) -> Result<Response<ApiResponseTransferMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -773,7 +780,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindYearTransferStatus>,
     ) -> Result<Response<ApiResponseTransferYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let year = req.year;
@@ -829,7 +836,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByCardNumberTransferRequest>,
     ) -> Result<Response<ApiResponseTransferMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -900,7 +907,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByCardNumberTransferRequest>,
     ) -> Result<Response<ApiResponseTransferYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -971,7 +978,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByCardNumberTransferRequest>,
     ) -> Result<Response<ApiResponseTransferMonthAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1042,7 +1049,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByCardNumberTransferRequest>,
     ) -> Result<Response<ApiResponseTransferYearAmount>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let card_number = req.card_number.clone();
@@ -1112,7 +1119,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindTransferByTransferFromRequest>,
     ) -> Result<Response<ApiResponseTransfers>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_from = req.transfer_from.clone();
@@ -1170,7 +1177,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindTransferByTransferToRequest>,
     ) -> Result<Response<ApiResponseTransfers>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_to = req.transfer_to.clone();
@@ -1230,7 +1237,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindAllTransferRequest>,
     ) -> Result<Response<ApiResponsePaginationTransferDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTransfers {
@@ -1302,7 +1309,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindAllTransferRequest>,
     ) -> Result<Response<ApiResponsePaginationTransferDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let domain_req = FindAllTransfers {
@@ -1373,7 +1380,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<CreateTransferRequest>,
     ) -> Result<Response<ApiResponseTransfer>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_from = req.transfer_from.clone();
@@ -1443,7 +1450,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<UpdateTransferRequest>,
     ) -> Result<Response<ApiResponseTransfer>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_id = req.transfer_id;
@@ -1502,7 +1509,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByIdTransferRequest>,
     ) -> Result<Response<ApiResponseTransferDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_id = req.transfer_id;
@@ -1554,7 +1561,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByIdTransferRequest>,
     ) -> Result<Response<ApiResponseTransferDeleteAt>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_id = req.transfer_id;
@@ -1606,7 +1613,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         request: Request<FindByIdTransferRequest>,
     ) -> Result<Response<ApiResponseTransferDelete>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let req = request.into_inner();
         let transfer_id = req.transfer_id;
@@ -1660,7 +1667,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseTransferAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state
@@ -1705,7 +1712,7 @@ impl TransferService for TransferServiceImpl {
         &self,
         _request: Request<()>,
     ) -> Result<Response<ApiResponseTransferAll>, Status> {
-        self.check_rate_limit().await?;
+        let _permit = self.check_rate_limit().await?;
 
         let result = self
             .state

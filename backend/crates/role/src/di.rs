@@ -1,14 +1,20 @@
 use anyhow::{Context, Result};
 use shared::{
-    abstract_trait::role::{
-        repository::{command::DynRoleCommandRepository, query::DynRoleQueryRepository},
-        service::{command::DynRoleCommandService, query::DynRoleQueryService},
+    abstract_trait::{
+        role::{
+            repository::{command::DynRoleCommandRepository, query::DynRoleQueryRepository},
+            service::{command::DynRoleCommandService, query::DynRoleQueryService},
+        },
+        user_roles::DynUserRoleCommandRepository,
     },
     cache::CacheStore,
     config::{ConnectionPool, RedisPool},
     context::shared_resources::SharedResources,
     observability::{CacheMetricsCore, TracingMetricsCore},
-    repository::role::{command::RoleCommandRepository, query::RoleQueryRepository},
+    repository::{
+        role::{command::RoleCommandRepository, query::RoleQueryRepository},
+        user_role::UserRoleRepository,
+    },
     service::role::{command::RoleCommandService, query::RoleQueryService},
 };
 use std::{fmt, sync::Arc, time::Duration};
@@ -25,6 +31,7 @@ pub struct DependencyMetrics {
 pub struct DependenciesInject {
     pub role_query: DynRoleQueryService,
     pub role_command: DynRoleCommandService,
+    pub user_role: DynUserRoleCommandRepository,
     pub cache_store: Arc<CacheStore>,
     pub request_limiter: Arc<Semaphore>,
 }
@@ -34,6 +41,7 @@ impl fmt::Debug for DependenciesInject {
         f.debug_struct("DependenciesInject")
             .field("role_query", &"DynRoleQueryService")
             .field("role_command", &"DynRoleCommandService")
+            .field("user_role", &"DynUserRoleCommandRepository")
             .finish()
     }
 }
@@ -41,7 +49,7 @@ impl fmt::Debug for DependenciesInject {
 impl DependenciesInject {
     pub fn new(db: ConnectionPool, redis: RedisPool) -> Result<Self> {
         let cache_metrics = Arc::new(CacheMetricsCore::new("cache"));
-        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics));
+        let cache_store = Arc::new(CacheStore::new(redis.pool.clone(), cache_metrics, &shared::config::LocalCacheConfig::from_env()));
 
         let tracing_metrics =
             Arc::new(TracingMetricsCore::new("role-service").context("failed initialize tracing")?);
@@ -66,12 +74,16 @@ impl DependenciesInject {
                 .context("failed to initialize role command service")?,
         ) as DynRoleCommandService;
 
+        let user_role =
+            Arc::new(UserRoleRepository::new(db.clone())) as DynUserRoleCommandRepository;
+
         Self::spawn_monitoring_task(Arc::clone(&shared.cache_store));
         Self::spawn_cleanup_task(Arc::clone(&shared.cache_store));
 
         Ok(Self {
             role_query,
             role_command,
+            user_role,
             request_limiter: Arc::new(Semaphore::new(1000)),
             cache_store: shared.cache_store,
         })

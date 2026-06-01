@@ -29,4 +29,9 @@ pub trait UserQueryServiceTrait {
         &self,
         req: &FindAllUserRequest,
     ) -> Result<ApiResponsePagination<Vec<UserResponseDeleteAt>>, ServiceError>;
+
+    async fn find_by_email(
+        &self,
+        email: &str,
+    ) -> Result<ApiResponse<UserResponse>, ServiceError>;
 }

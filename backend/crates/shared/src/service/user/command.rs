@@ -212,15 +212,9 @@ impl UserCommandServiceTrait for UserCommandService {
             .complete_tracing_success(&tracing_ctx, method, "User created successfully")
             .await;
 
-        let cache_keys = vec![
-            "user:find_all:*",
-            "user:find_by_active:*",
-            "user:find_by_trashed",
-        ];
-
-        for key in cache_keys {
-            self.cache_store.delete_from_cache(key).await;
-        }
+        let _ = self.cache_store.invalidate_pattern("user:find_all:*").await;
+        let _ = self.cache_store.invalidate_pattern("user:find_active:*").await;
+        let _ = self.cache_store.invalidate_pattern("user:find_trashed:*").await;
 
         info!("✅ User created successfully with id={}", response.id);
 
@@ -327,7 +321,7 @@ impl UserCommandServiceTrait for UserCommandService {
             .complete_tracing_success(&tracing_ctx, method, "User updated successfully")
             .await;
 
-        let cache_pattern = format!("user:find_by_id:id:{}", user_id);
+        let cache_pattern = format!("user:find_by_id:{}", user_id);
 
         self.cache_store.delete_from_cache(&cache_pattern).await;
 
@@ -394,16 +388,12 @@ impl UserCommandServiceTrait for UserCommandService {
             .complete_tracing_success(&tracing_ctx, method, "User trashed successfully")
             .await;
 
-        let cache_keys = vec![
-            format!("user:find_by_id:id:{}", user_id),
-            "user:find_all:*".to_string(),
-            "user:find_active:*".to_string(),
-            "user:find_trashed:*".to_string(),
-        ];
+        let cache_key = format!("user:find_by_id:{}", user_id);
+        self.cache_store.delete_from_cache(&cache_key).await;
 
-        for key in cache_keys {
-            self.cache_store.delete_from_cache(&key).await;
-        }
+        let _ = self.cache_store.invalidate_pattern("user:find_all:*").await;
+        let _ = self.cache_store.invalidate_pattern("user:find_active:*").await;
+        let _ = self.cache_store.invalidate_pattern("user:find_trashed:*").await;
 
         Ok(ApiResponse {
             status: "success".into(),
@@ -466,16 +456,12 @@ impl UserCommandServiceTrait for UserCommandService {
             .complete_tracing_success(&tracing_ctx, method, "User restored successfully")
             .await;
 
-        let cache_keys = vec![
-            format!("user:find_by_id:id:{}", user_id),
-            "user:find_all:*".to_string(),
-            "user:find_active:*".to_string(),
-            "user:find_trashed:*".to_string(),
-        ];
+        let cache_key = format!("user:find_by_id:{}", user_id);
+        self.cache_store.delete_from_cache(&cache_key).await;
 
-        for key in cache_keys {
-            self.cache_store.delete_from_cache(&key).await;
-        }
+        let _ = self.cache_store.invalidate_pattern("user:find_all:*").await;
+        let _ = self.cache_store.invalidate_pattern("user:find_active:*").await;
+        let _ = self.cache_store.invalidate_pattern("user:find_trashed:*").await;
 
         Ok(ApiResponse {
             status: "success".into(),
@@ -521,16 +507,12 @@ impl UserCommandServiceTrait for UserCommandService {
                     .complete_tracing_success(&tracing_ctx, method, "User permanently deleted")
                     .await;
 
-                let cache_keys = vec![
-                    format!("user:find_by_id:id:{}", user_id),
-                    "user:find_all:*".to_string(),
-                    "user:find_active:*".to_string(),
-                    "user:find_trashed:*".to_string(),
-                ];
+                let cache_key = format!("user:find_by_id:{}", user_id);
+                self.cache_store.delete_from_cache(&cache_key).await;
 
-                for key in cache_keys {
-                    self.cache_store.delete_from_cache(&key).await;
-                }
+                let _ = self.cache_store.invalidate_pattern("user:find_all:*").await;
+                let _ = self.cache_store.invalidate_pattern("user:find_active:*").await;
+                let _ = self.cache_store.invalidate_pattern("user:find_trashed:*").await;
 
                 Ok(ApiResponse {
                     status: "success".into(),
@@ -576,15 +558,9 @@ impl UserCommandServiceTrait for UserCommandService {
                     )
                     .await;
 
-                let cache_keys = vec![
-                    "user:find_all:*".to_string(),
-                    "user:find_active:*".to_string(),
-                    "user:find_trashed:*".to_string(),
-                ];
-
-                for key in cache_keys {
-                    self.cache_store.delete_from_cache(&key).await;
-                }
+                let _ = self.cache_store.invalidate_pattern("user:find_all:*").await;
+                let _ = self.cache_store.invalidate_pattern("user:find_active:*").await;
+                let _ = self.cache_store.invalidate_pattern("user:find_trashed:*").await;
 
                 Ok(ApiResponse {
                     status: "success".into(),
@@ -626,15 +602,9 @@ impl UserCommandServiceTrait for UserCommandService {
                     .complete_tracing_success(&tracing_ctx, method, "All users permanently deleted")
                     .await;
 
-                let cache_keys = vec![
-                    "user:find_all:*".to_string(),
-                    "user:find_active:*".to_string(),
-                    "user:find_trashed:*".to_string(),
-                ];
-
-                for key in cache_keys {
-                    self.cache_store.delete_from_cache(&key).await;
-                }
+                let _ = self.cache_store.invalidate_pattern("user:find_all:*").await;
+                let _ = self.cache_store.invalidate_pattern("user:find_active:*").await;
+                let _ = self.cache_store.invalidate_pattern("user:find_trashed:*").await;
 
                 Ok(ApiResponse {
                     status: "success".into(),

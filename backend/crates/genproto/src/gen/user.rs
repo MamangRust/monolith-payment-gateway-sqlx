@@ -14,6 +14,11 @@ pub struct FindByIdUserRequest {
     pub id: i32,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FindByEmailUserRequest {
+    #[prost(string, tag = "1")]
+    pub email: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct CreateUserRequest {
     #[prost(string, tag = "1")]
     pub firstname: ::prost::alloc::string::String,
@@ -55,6 +60,8 @@ pub struct UserResponse {
     pub created_at: ::prost::alloc::string::String,
     #[prost(string, tag = "6")]
     pub updated_at: ::prost::alloc::string::String,
+    #[prost(string, tag = "7")]
+    pub password: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct UserResponseDeleteAt {
@@ -269,6 +276,30 @@ pub mod user_service_client {
             );
             let mut req = request.into_request();
             req.extensions_mut().insert(GrpcMethod::new("user.UserService", "FindById"));
+            self.inner.unary(req, path, codec).await
+        }
+        pub async fn find_by_email(
+            &mut self,
+            request: impl tonic::IntoRequest<super::FindByEmailUserRequest>,
+        ) -> std::result::Result<
+            tonic::Response<super::ApiResponseUser>,
+            tonic::Status,
+        > {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/user.UserService/FindByEmail",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("user.UserService", "FindByEmail"));
             self.inner.unary(req, path, codec).await
         }
         pub async fn find_by_active(
@@ -507,6 +538,10 @@ pub mod user_service_server {
             &self,
             request: tonic::Request<super::FindByIdUserRequest>,
         ) -> std::result::Result<tonic::Response<super::ApiResponseUser>, tonic::Status>;
+        async fn find_by_email(
+            &self,
+            request: tonic::Request<super::FindByEmailUserRequest>,
+        ) -> std::result::Result<tonic::Response<super::ApiResponseUser>, tonic::Status>;
         async fn find_by_active(
             &self,
             request: tonic::Request<super::FindAllUserRequest>,
@@ -716,6 +751,51 @@ pub mod user_service_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = FindByIdSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/user.UserService/FindByEmail" => {
+                    #[allow(non_camel_case_types)]
+                    struct FindByEmailSvc<T: UserService>(pub Arc<T>);
+                    impl<
+                        T: UserService,
+                    > tonic::server::UnaryService<super::FindByEmailUserRequest>
+                    for FindByEmailSvc<T> {
+                        type Response = super::ApiResponseUser;
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::FindByEmailUserRequest>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as UserService>::find_by_email(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = FindByEmailSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

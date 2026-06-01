@@ -24,6 +24,8 @@ pub struct TracingContext {
 
 impl Telemetry {
     pub fn new(service_name: impl Into<String>, otel_endpoint: String) -> Self {
+        let otel_endpoint = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
+            .unwrap_or(otel_endpoint);
         Self {
             service_name: service_name.into(),
             otel_endpoint,

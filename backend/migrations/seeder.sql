@@ -31,7 +31,7 @@ BEGIN
         ON CONFLICT (email) DO NOTHING;
 
         -- Reset sequence for users
-        SELECT setval('users_user_id_seq', (SELECT MAX(user_id) FROM users));
+        PERFORM setval('users_user_id_seq', (SELECT MAX(user_id) FROM users));
 
         -- ====================================================================
         -- 3. SEED USER ROLES
@@ -80,7 +80,7 @@ BEGIN
         ON CONFLICT (card_number) DO NOTHING;
 
         -- Reset sequence for cards
-        SELECT setval('cards_card_id_seq', (SELECT MAX(card_id) FROM cards));
+        PERFORM setval('cards_card_id_seq', (SELECT MAX(card_id) FROM cards));
 
         -- ====================================================================
         -- 5. SEED SALDOS (40 Saldos: 20 Active, 20 Trashed)
@@ -98,7 +98,7 @@ BEGIN
         ON CONFLICT DO NOTHING;
 
         -- Reset sequence for saldos
-        SELECT setval('saldos_saldo_id_seq', (SELECT MAX(saldo_id) FROM saldos));
+        PERFORM setval('saldos_saldo_id_seq', (SELECT MAX(saldo_id) FROM saldos));
 
         -- ====================================================================
         -- 6. SEED MERCHANTS (40 Merchants: 20 Active, 20 Trashed)
@@ -121,7 +121,7 @@ BEGIN
         ON CONFLICT (api_key) DO NOTHING;
 
         -- Reset sequence for merchants
-        SELECT setval('merchants_merchant_id_seq', (SELECT MAX(merchant_id) FROM merchants));
+        PERFORM setval('merchants_merchant_id_seq', (SELECT MAX(merchant_id) FROM merchants));
 
         -- ====================================================================
         -- 7. SEED TOPUPS (40 Topups: 20 Active, 20 Trashed)
@@ -149,7 +149,7 @@ BEGIN
         ON CONFLICT DO NOTHING;
 
         -- Reset sequence for topups
-        SELECT setval('topups_topup_id_seq', (SELECT MAX(topup_id) FROM topups));
+        PERFORM setval('topups_topup_id_seq', (SELECT MAX(topup_id) FROM topups));
 
         -- ====================================================================
         -- 8. SEED TRANSACTIONS (40 Transactions: 20 Active, 20 Trashed)
@@ -170,7 +170,7 @@ BEGIN
         ON CONFLICT DO NOTHING;
 
         -- Reset sequence for transactions
-        SELECT setval('transactions_transaction_id_seq', (SELECT MAX(transaction_id) FROM transactions));
+        PERFORM setval('transactions_transaction_id_seq', (SELECT MAX(transaction_id) FROM transactions));
 
         -- ====================================================================
         -- 9. SEED TRANSFERS (40 Transfers: 20 Active, 20 Trashed)
@@ -191,7 +191,7 @@ BEGIN
         ON CONFLICT DO NOTHING;
 
         -- Reset sequence for transfers
-        SELECT setval('transfers_transfer_id_seq', (SELECT MAX(transfer_id) FROM transfers));
+        PERFORM setval('transfers_transfer_id_seq', (SELECT MAX(transfer_id) FROM transfers));
 
         -- ====================================================================
         -- 10. SEED WITHDRAWS (40 Withdraws: 20 Active, 20 Trashed)
@@ -210,7 +210,7 @@ BEGIN
         ON CONFLICT DO NOTHING;
 
         -- Reset sequence for withdraws
-        SELECT setval('withdraws_withdraw_id_seq', (SELECT MAX(withdraw_id) FROM withdraws));
+        PERFORM setval('withdraws_withdraw_id_seq', (SELECT MAX(withdraw_id) FROM withdraws));
 
         -- ====================================================================
         -- SUCCESS MESSAGE

@@ -19,7 +19,7 @@ use chrono::Duration;
 use opentelemetry::KeyValue;
 use std::sync::Arc;
 use tonic::Request;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 pub struct UserQueryService {
     pub query: DynUserQueryRepository,
@@ -407,10 +407,86 @@ impl UserQueryServiceTrait for UserQueryService {
             .await;
 
         info!(
-            "✅ Found {} trashed users (total: {total_items})",
+            "... Found {} trashed users (total: {total_items})",
             response.data.len()
         );
 
         Ok(response)
     }
+
+    async fn find_by_email(
+        &self,
+        email: &str,
+    ) -> Result<ApiResponse<UserResponse>, ServiceError> {
+        info!("🔍 Finding user by email: {email}");
+
+        let method = Method::Get;
+        let tracing_ctx = self.tracing_metrics_core.start_tracing(
+            "find_user_by_email",
+            vec![
+                KeyValue::new("component", "user"),
+                KeyValue::new("operation", "find_by_email"),
+                KeyValue::new("email", email.to_string()),
+            ],
+        );
+
+        let mut request = Request::new(email.to_string());
+        self.tracing_metrics_core
+            .inject_trace_context(&tracing_ctx.cx, &mut request);
+
+        let cache_key = format!("user:find_by_email:{}", email);
+
+        if let Some(cache) = self
+            .cache_store
+            .get_from_cache::<ApiResponse<UserResponse>>(&cache_key)
+            .await
+        {
+            info!("✅ Found user with email {email} in cache");
+            self.tracing_metrics_core
+                .complete_tracing_success(&tracing_ctx, method, "User retrieved from cache")
+                .await;
+            return Ok(cache);
+        }
+
+        let user = match self.query.find_by_email(email.to_string()).await {
+            Ok(Some(user)) => {
+                info!("✅ Found user with email: {email}");
+                self.tracing_metrics_core
+                    .complete_tracing_success(&tracing_ctx, method, "User retrieved successfully")
+                    .await;
+                user
+            }
+            Ok(None) => {
+                warn!("🔍 User with email {email} not found");
+                self.tracing_metrics_core
+                    .complete_tracing_success(&tracing_ctx, method, "User not found")
+                    .await;
+                return Err(ServiceError::NotFound(format!("User with email {email} not found")));
+            }
+            Err(e) => {
+                error!("❌ Database error fetching user email {email}: {e:?}");
+                self.tracing_metrics_core
+                    .complete_tracing_error(
+                        &tracing_ctx,
+                        method.clone(),
+                        &format!("Database error fetching user: {:?}", e),
+                    )
+                    .await;
+                return Err(ServiceError::Custom(e.to_string()));
+            }
+        };
+
+        let response = ApiResponse {
+            status: "success".to_string(),
+            message: "User retrieved successfully".to_string(),
+            data: UserResponse::from(user),
+        };
+
+        self.cache_store
+            .set_to_cache(&cache_key, &response, Duration::minutes(10))
+            .await;
+
+        Ok(response)
+    }
 }
+

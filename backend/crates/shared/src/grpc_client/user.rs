@@ -35,7 +35,7 @@ fn map_user(res: UserResponse) -> UserModel {
         firstname: res.firstname,
         lastname: res.lastname,
         email: res.email,
-        password: "".to_string(),
+        password: res.password,
         created_at: chrono::NaiveDateTime::parse_from_str(&res.created_at, "%Y-%m-%d %H:%M:%S").ok(),
         updated_at: chrono::NaiveDateTime::parse_from_str(&res.updated_at, "%Y-%m-%d %H:%M:%S").ok(),
         deleted_at: None,
@@ -143,12 +143,10 @@ impl UserQueryGrpcRepositoryTrait for UserQueryGrpcRepository {
 
     async fn find_by_email(&self, email: String) -> Result<Option<UserModel>, RepositoryError> {
         let mut client = self.client.clone();
-        let grpc_req = ProtoFindAllUserRequest {
-            page: 1,
-            page_size: 100,
-            search: email.clone(),
+        let grpc_req = genproto::user::FindByEmailUserRequest {
+            email: email.clone(),
         };
-        let response = client.find_all(grpc_req).await.map_err(|s| {
+        let response = client.find_by_email(grpc_req).await.map_err(|s| {
             if s.code() == tonic::Code::NotFound {
                 RepositoryError::NotFound
             } else {
@@ -156,9 +154,7 @@ impl UserQueryGrpcRepositoryTrait for UserQueryGrpcRepository {
             }
         })?;
         let inner = response.into_inner();
-        let user = inner.data.into_iter()
-            .map(map_user)
-            .find(|u| u.email.to_lowercase() == email.to_lowercase());
+        let user = inner.data.map(map_user);
         Ok(user)
     }
 }

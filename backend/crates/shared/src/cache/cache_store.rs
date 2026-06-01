@@ -5,12 +5,12 @@ use redis::AsyncCommands;
 use serde::{Serialize, de::DeserializeOwned};
 use std::sync::Arc;
 use tokio::time::Instant;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, error, info};
 use moka::future::Cache;
 
 use crate::observability::{CacheMetrics, CacheOperation};
 use crate::config::LocalCacheConfig;
-use crate::resilience::{MemoryPressureMonitor, PressureLevel};
+use crate::resilience::MemoryPressureMonitor;
 
 #[derive(Clone)]
 pub struct CacheStore {
@@ -33,24 +33,6 @@ impl CacheStore {
             .build();
 
         let memory_monitor = Arc::new(MemoryPressureMonitor::new());
-
-        let mm_clone = memory_monitor.clone();
-        let local_cache_clone = local_cache.clone();
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_secs(10));
-            loop {
-                interval.tick().await;
-                let level = mm_clone.update();
-                if level == PressureLevel::High {
-                    warn!("⚠️ High memory pressure detected! Running active memory collection...");
-                    crate::utils::collect_memory();
-                } else if level == PressureLevel::Critical {
-                    warn!("🚨 CRITICAL memory pressure detected! Flushing local cache and reclaiming memory...");
-                    local_cache_clone.invalidate_all();
-                    crate::utils::collect_memory();
-                }
-            }
-        });
 
         Self {
             redis_pool: Arc::new(redis_pool),
@@ -162,7 +144,7 @@ impl CacheStore {
 
         let ttl = expiration.num_seconds();
         if ttl <= 0 {
-            warn!(
+            tracing::warn!(
                 "Skipping cache set for key '{}' due to non-positive TTL",
                 key
             );
@@ -454,6 +436,22 @@ impl CacheStore {
 
     pub fn should_shed_load(&self) -> bool {
         self.memory_monitor.should_shed_load()
+    }
+
+    /// Check memory pressure and take action if needed.
+    /// Call this periodically from the metrics collector loop.
+    pub fn check_memory_pressure(&self) {
+        use crate::resilience::PressureLevel;
+
+        let level = self.memory_monitor.update();
+        if level == PressureLevel::High {
+            tracing::warn!("⚠️ High memory pressure detected! Running active memory collection...");
+            crate::utils::collect_memory();
+        } else if level == PressureLevel::Critical {
+            tracing::warn!("🚨 CRITICAL memory pressure! Flushing local cache and reclaiming memory...");
+            self.local_cache.invalidate_all();
+            crate::utils::collect_memory();
+        }
     }
 }
 

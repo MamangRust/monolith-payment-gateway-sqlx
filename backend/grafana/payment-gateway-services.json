@@ -80,7 +80,7 @@
                             }
                         ]
                     },
-                    "unit": "bytes"
+                    "unit": "megabytes"
                 },
                 "overrides": [
                     {
@@ -134,15 +134,14 @@
                         "type": "prometheus",
                         "uid": "${DS_PROMETHEUS}"
                     },
-                    "editorMode": "code",
-                    "expr": "rust_app_process_memory_alloc_bytes{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
+                    "expr": "rust_app_process_memory_used_mb{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Memory Allocation (bytes)",
+            "title": "Memory Used (MB)",
             "type": "timeseries"
         },
         {
@@ -204,7 +203,7 @@
                             }
                         ]
                     },
-                    "unit": "bytes"
+                    "unit": "percent"
                 },
                 "overrides": []
             },
@@ -235,15 +234,14 @@
                         "type": "prometheus",
                         "uid": "${DS_PROMETHEUS}"
                     },
-                    "editorMode": "code",
-                    "expr": "rust_app_process_memory_sys_bytes{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
+                    "expr": "rust_app_process_memory_usage_percent{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "System Memory (bytes)",
+            "title": "Process Memory Usage (%)",
             "type": "timeseries"
         },
         {
@@ -305,7 +303,7 @@
                             }
                         ]
                     },
-                    "unit": "short"
+                    "unit": "megabytes"
                 },
                 "overrides": [
                     {
@@ -359,15 +357,14 @@
                         "type": "prometheus",
                         "uid": "${DS_PROMETHEUS}"
                     },
-                    "editorMode": "code",
-                    "expr": "rust_app_process_memory_available_bytes_total{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
+                    "expr": "rust_app_system_memory_available_mb{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Memory Frees Total",
+            "title": "Available Memory (MB)",
             "type": "timeseries"
         },
         {
@@ -484,14 +481,14 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "rust_app_process_threads_total{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}\n",
+                    "expr": "rust_app_process_threads_count{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}\n",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Thread Total",
+            "title": "Thread Count",
             "type": "timeseries"
         },
         {
@@ -553,7 +550,7 @@
                             }
                         ]
                     },
-                    "unit": "short"
+                    "unit": "percent"
                 },
                 "overrides": [
                     {
@@ -608,14 +605,14 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "sum by (service_name) (\n  rate(\n    rust_app_system_cpu_usage_percent_total{\n      deployment_environment=\"production\",\n      service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n    }[1m]\n  )\n)\n",
+                    "expr": "rust_app_system_cpu_usage_percent{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}\n",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Total CPU Usage",
+            "title": "System CPU Usage (%)",
             "type": "timeseries"
         },
         {
@@ -732,14 +729,14 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "time() - rust_app_process_start_time_seconds{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
+                    "expr": "rust_app_process_uptime_seconds{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Process Start Time",
+            "title": "Process Uptime (seconds)",
             "type": "timeseries"
         }
     ],

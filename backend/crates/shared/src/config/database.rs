@@ -31,6 +31,21 @@ impl ConnectionManager {
                 .map_err(|err| anyhow::anyhow!("Failed to run database migrations: {}", err))?;
         }
 
+        // Run seeder if ENABLE_SEED is enabled
+        let enable_seed = std::env::var("ENABLE_SEED")
+            .map(|v| v == "true" || v == "1")
+            .unwrap_or(false);
+
+        if enable_seed {
+            tracing::info!("🌱 ENABLE_SEED is true, executing seeder...");
+            let seeder_sql = include_str!("../../../../migrations/seeder.sql");
+            sqlx::query(seeder_sql)
+                .execute(&pool)
+                .await
+                .map_err(|err| anyhow::anyhow!("Failed to execute seeder: {}", err))?;
+            tracing::info!("✅ Seeder executed successfully!");
+        }
+
         Ok(pool)
     }
 }

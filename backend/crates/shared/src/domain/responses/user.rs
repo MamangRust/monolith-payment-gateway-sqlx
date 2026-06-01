@@ -15,6 +15,8 @@ pub struct UserResponse {
     pub created_at: Option<String>,
     #[serde(rename = "updated_at")]
     pub updated_at: Option<String>,
+    #[serde(skip)]
+    pub password: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema, Clone)]
@@ -41,6 +43,7 @@ impl From<UserModel> for UserResponse {
             email: value.email,
             created_at: value.created_at.map(|dt| dt.to_string()),
             updated_at: value.updated_at.map(|dt| dt.to_string()),
+            password: Some(value.password),
         }
     }
 }
@@ -73,6 +76,7 @@ impl From<UserResponse> for UserResponseProto {
             email: value.email,
             created_at: value.created_at.unwrap_or_default(),
             updated_at: value.updated_at.unwrap_or_default(),
+            password: value.password.unwrap_or_default(),
         }
     }
 }
@@ -101,6 +105,7 @@ impl From<UserResponseProto> for UserResponse {
             email: value.email,
             created_at: parse_datetime(&value.created_at),
             updated_at: parse_datetime(&value.updated_at),
+            password: Some(value.password),
         }
     }
 }

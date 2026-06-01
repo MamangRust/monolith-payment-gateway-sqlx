@@ -17,6 +17,10 @@ message FindByIdUserRequest {
     int32 id = 1;
 }
 
+message FindByEmailUserRequest {
+    string email = 1;
+}
+
 message CreateUserRequest {
     string firstname = 1;
     string lastname = 2;
@@ -41,6 +45,7 @@ message UserResponse {
     string email = 4;
     string created_at = 5;
     string updated_at = 6;
+    string password = 7;
 }
 
 message UserResponseDeleteAt{
@@ -100,6 +105,7 @@ message ApiResponsePaginationUser {
 service UserService {
     rpc FindAll(FindAllUserRequest) returns (ApiResponsePaginationUser);
     rpc FindById(FindByIdUserRequest) returns (ApiResponseUser);
+    rpc FindByEmail(FindByEmailUserRequest) returns (ApiResponseUser);
 
     rpc FindByActive(FindAllUserRequest) returns (ApiResponsePaginationUserDeleteAt) {}
     rpc FindByTrashed(FindAllUserRequest) returns (ApiResponsePaginationUserDeleteAt) {}

@@ -10,9 +10,9 @@ pub struct LocalCacheConfig {
 impl LocalCacheConfig {
     pub fn from_env() -> Self {
         let max_capacity = env::var("LOCAL_CACHE_MAX_CAPACITY")
-            .unwrap_or_else(|_| "50000".to_string())
+            .unwrap_or_else(|_| "5000".to_string())
             .parse()
-            .unwrap_or(50000);
+            .unwrap_or(5000);
 
         let time_to_live_secs = env::var("LOCAL_CACHE_TTL_SECS")
             .unwrap_or_else(|_| "30".to_string())

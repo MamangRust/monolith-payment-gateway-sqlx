@@ -1,0 +1,342 @@
+services:
+  # =========================================================================
+  # DATABASE LAYER (PostgreSQL & PgBouncer Connection Pooler)
+  # =========================================================================
+  db:
+    image: postgres:17-alpine
+    container_name: example_postgres_debug
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: example_sqlx_payment_gateway
+      POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=1000"
+      - "-c"
+      - "shared_buffers=1GB"
+      - "-c"
+      - "effective_cache_size=3GB"
+      - "-c"
+      - "work_mem=32MB"
+      - "-c"
+      - "maintenance_work_mem=256MB"
+    volumes:
+      - postgres_payment_tonic-debug-data:/var/lib/postgresql/data
+    networks:
+      - app_payment_tonic_debug
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d example_sqlx_payment_gateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: postgres_exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://postgres:postgres@db:5432/example_sqlx_payment_gateway?sslmode=disable&connect_timeout=10"
+      PG_EXPORTER_AUTO_DISCOVER_DATABASES: "true"
+      PG_EXPORTER_DISABLE_DEFAULT_METRICS: "false"
+      PG_EXPORTER_DISABLE_SETTINGS_METRICS: "false"
+    ports:
+      - "9187:9187"
+    depends_on:
+      - db
+    networks:
+      - app_payment_tonic_debug
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: pgbouncer_debug
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: example_sqlx_payment_gateway
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: 200
+      MIN_POOL_SIZE: 50
+      MAX_DB_CONNECTIONS: 800
+      MAX_CLIENT_CONN: 10000
+      RESERVE_POOL_SIZE: 100
+      RESERVE_POOL_TIMEOUT: 5
+      SERVER_IDLE_TIMEOUT: 600
+      QUERY_TIMEOUT: 30
+      SERVER_CONNECT_TIMEOUT: 10
+      SERVER_LOGIN_RETRY: 5
+      SERVER_RESET_QUERY: DISCARD ALL
+      SERVER_RESET_QUERY_ALWAYS: 0
+      ADMIN_USERS: postgres
+      STATS_USERS: postgres
+      LOG_CONNECTIONS: 0
+      LOG_DISCONNECTIONS: 0
+      LOG_POOLER_ERRORS: 1
+    ports:
+      - "6432:5432"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app_payment_tonic_debug
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=postgres psql -h localhost -p 5432 -U postgres -d pgbouncer -c 'SHOW POOLS;' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # =========================================================================
+  # REDIS CACHE LAYER (11 Isolated Redis Instances)
+  # =========================================================================
+  redis-apigateway:
+    image: redis:7.4-alpine
+    container_name: redis_apigateway_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_apigateway_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-auth:
+    image: redis:7.4-alpine
+    container_name: redis_auth_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_auth_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-user:
+    image: redis:7.4-alpine
+    container_name: redis_user_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_user_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-card:
+    image: redis:7.4-alpine
+    container_name: redis_card_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6382:6379"
+    volumes:
+      - redis_card_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-merchant:
+    image: redis:7.4-alpine
+    container_name: redis_merchant_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6383:6379"
+    volumes:
+      - redis_merchant_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-role:
+    image: redis:7.4-alpine
+    container_name: redis_role_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6384:6379"
+    volumes:
+      - redis_role_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-saldo:
+    image: redis:7.4-alpine
+    container_name: redis_saldo_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6385:6379"
+    volumes:
+      - redis_saldo_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-transaction:
+    image: redis:7.4-alpine
+    container_name: redis_transaction_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6386:6379"
+    volumes:
+      - redis_transaction_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-topup:
+    image: redis:7.4-alpine
+    container_name: redis_topup_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6387:6379"
+    volumes:
+      - redis_topup_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-transfer:
+    image: redis:7.4-alpine
+    container_name: redis_transfer_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6388:6379"
+    volumes:
+      - redis_transfer_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  redis-withdraw:
+    image: redis:7.4-alpine
+    container_name: redis_withdraw_debug
+    command: redis-server --requirepass dragon_knight --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    ports:
+      - "6389:6379"
+    volumes:
+      - redis_withdraw_debug_data:/data
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  # =========================================================================
+  # OBSERVABILITY STACK (OTEL, Jaeger, Prometheus, Grafana, Loki)
+  # =========================================================================
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: jaeger-piero_loka
+    ports:
+      - "16686:16686"
+      - "14250:14250"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter-tonic_debug
+    restart: unless-stopped
+    command:
+      - "--path.rootfs=/host"
+    volumes:
+      - "/:/host:ro,rslave"
+    networks:
+      - app_payment_tonic_debug
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus-piero_loka
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana-piero_loka
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-payment-tonic-debug-data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "13133:13133"
+      - "8889:8889"
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otel-collector-config.yaml:ro
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    restart: unless-stopped
+    networks:
+      - app_payment_tonic_debug
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager_debug
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+    ports:
+      - "9093:9093"
+    networks:
+      - app_payment_tonic_debug
+
+  loki:
+    container_name: loki_debug
+    image: grafana/loki:3.5.8
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/local-config.yaml
+      - loki_payment_tonic_debug_data:/loki
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - app_payment_tonic_debug
+
+networks:
+  app_payment_tonic_debug:
+    driver: bridge
+
+volumes:
+  redis_apigateway_debug_data:
+  redis_auth_debug_data:
+  redis_user_debug_data:
+  redis_card_debug_data:
+  redis_merchant_debug_data:
+  redis_role_debug_data:
+  redis_saldo_debug_data:
+  redis_transaction_debug_data:
+  redis_topup_debug_data:
+  redis_transfer_debug_data:
+  redis_withdraw_debug_data:
+  grafana-payment-tonic-debug-data:
+  postgres_payment_tonic-debug-data:
+  loki_payment_tonic_debug_data:

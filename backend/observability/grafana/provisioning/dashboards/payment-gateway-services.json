@@ -24,7 +24,7 @@
         {
             "datasource": {
                 "type": "prometheus",
-                "uid": "PBFA97CFB590B2093"
+                "uid": "${DS_PROMETHEUS}"
             },
             "fieldConfig": {
                 "defaults": {
@@ -45,7 +45,6 @@
                         "hideFrom": {
                             "legend": false,
                             "tooltip": false,
-                            "vis": false,
                             "viz": false
                         },
                         "insertNulls": false,
@@ -72,7 +71,7 @@
                         "steps": [
                             {
                                 "color": "green",
-                                "value": 0
+                                "value": null
                             },
                             {
                                 "color": "red",
@@ -80,7 +79,7 @@
                             }
                         ]
                     },
-                    "unit": "bytes"
+                    "unit": "megabytes"
                 },
                 "overrides": [
                     {
@@ -89,7 +88,9 @@
                             "id": "byNames",
                             "options": {
                                 "mode": "exclude",
-                                "names": ["apigateway"],
+                                "names": [
+                                    "apigateway"
+                                ],
                                 "prefix": "All except:",
                                 "readOnly": true
                             }
@@ -135,20 +136,20 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "rust_app_process_memory_alloc_bytes{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
+                    "expr": "rust_app_process_memory_used_mb_MB{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Memory Allocation (bytes)",
+            "title": "Memory Used (MB)",
             "type": "timeseries"
         },
         {
             "datasource": {
                 "type": "prometheus",
-                "uid": "PBFA97CFB590B2093"
+                "uid": "${DS_PROMETHEUS}"
             },
             "fieldConfig": {
                 "defaults": {
@@ -169,7 +170,6 @@
                         "hideFrom": {
                             "legend": false,
                             "tooltip": false,
-                            "vis": false,
                             "viz": false
                         },
                         "insertNulls": false,
@@ -196,7 +196,7 @@
                         "steps": [
                             {
                                 "color": "green",
-                                "value": 0
+                                "value": null
                             },
                             {
                                 "color": "red",
@@ -204,7 +204,7 @@
                             }
                         ]
                     },
-                    "unit": "bytes"
+                    "unit": "percent"
                 },
                 "overrides": []
             },
@@ -236,20 +236,20 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "rust_app_process_memory_sys_bytes{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
+                    "expr": "rust_app_process_memory_usage_percent{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "System Memory (bytes)",
+            "title": "Process Memory Usage (%)",
             "type": "timeseries"
         },
         {
             "datasource": {
                 "type": "prometheus",
-                "uid": "PBFA97CFB590B2093"
+                "uid": "${DS_PROMETHEUS}"
             },
             "fieldConfig": {
                 "defaults": {
@@ -270,7 +270,6 @@
                         "hideFrom": {
                             "legend": false,
                             "tooltip": false,
-                            "vis": false,
                             "viz": false
                         },
                         "insertNulls": false,
@@ -297,7 +296,7 @@
                         "steps": [
                             {
                                 "color": "green",
-                                "value": 0
+                                "value": null
                             },
                             {
                                 "color": "red",
@@ -305,7 +304,7 @@
                             }
                         ]
                     },
-                    "unit": "short"
+                    "unit": "megabytes"
                 },
                 "overrides": [
                     {
@@ -314,7 +313,9 @@
                             "id": "byNames",
                             "options": {
                                 "mode": "exclude",
-                                "names": ["apigateway"],
+                                "names": [
+                                    "apigateway"
+                                ],
                                 "prefix": "All except:",
                                 "readOnly": true
                             }
@@ -360,20 +361,20 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "rust_app_process_memory_available_bytes_total{deployment_environment=\"production\", service_name=~\"apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service\"}",
+                    "expr": "rust_app_system_memory_available_mb_MB{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Memory Frees Total",
+            "title": "Available Memory (MB)",
             "type": "timeseries"
         },
         {
             "datasource": {
                 "type": "prometheus",
-                "uid": "PBFA97CFB590B2093"
+                "uid": "${DS_PROMETHEUS}"
             },
             "fieldConfig": {
                 "defaults": {
@@ -394,7 +395,6 @@
                         "hideFrom": {
                             "legend": false,
                             "tooltip": false,
-                            "vis": false,
                             "viz": false
                         },
                         "insertNulls": false,
@@ -421,7 +421,7 @@
                         "steps": [
                             {
                                 "color": "green",
-                                "value": 0
+                                "value": null
                             },
                             {
                                 "color": "red",
@@ -438,7 +438,9 @@
                             "id": "byNames",
                             "options": {
                                 "mode": "exclude",
-                                "names": ["apigateway"],
+                                "names": [
+                                    "apigateway"
+                                ],
                                 "prefix": "All except:",
                                 "readOnly": true
                             }
@@ -484,20 +486,20 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "rust_app_process_threads_total{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}\n",
+                    "expr": "rust_app_process_threads_count{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Thread Total",
+            "title": "Thread Count",
             "type": "timeseries"
         },
         {
             "datasource": {
                 "type": "prometheus",
-                "uid": "PBFA97CFB590B2093"
+                "uid": "${DS_PROMETHEUS}"
             },
             "fieldConfig": {
                 "defaults": {
@@ -518,7 +520,6 @@
                         "hideFrom": {
                             "legend": false,
                             "tooltip": false,
-                            "vis": false,
                             "viz": false
                         },
                         "insertNulls": false,
@@ -545,7 +546,7 @@
                         "steps": [
                             {
                                 "color": "green",
-                                "value": 0
+                                "value": null
                             },
                             {
                                 "color": "red",
@@ -553,7 +554,7 @@
                             }
                         ]
                     },
-                    "unit": "short"
+                    "unit": "percent"
                 },
                 "overrides": [
                     {
@@ -562,7 +563,9 @@
                             "id": "byNames",
                             "options": {
                                 "mode": "exclude",
-                                "names": ["apigateway"],
+                                "names": [
+                                    "apigateway"
+                                ],
                                 "prefix": "All except:",
                                 "readOnly": true
                             }
@@ -608,20 +611,20 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "sum by (service_name) (\n  rate(\n    rust_app_system_cpu_usage_percent_total{\n      deployment_environment=\"production\",\n      service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n    }[1m]\n  )\n)\n",
+                    "expr": "rust_app_system_cpu_usage_percent{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Total CPU Usage",
+            "title": "System CPU Usage (%)",
             "type": "timeseries"
         },
         {
             "datasource": {
                 "type": "prometheus",
-                "uid": "PBFA97CFB590B2093"
+                "uid": "${DS_PROMETHEUS}"
             },
             "fieldConfig": {
                 "defaults": {
@@ -642,7 +645,6 @@
                         "hideFrom": {
                             "legend": false,
                             "tooltip": false,
-                            "vis": false,
                             "viz": false
                         },
                         "insertNulls": false,
@@ -669,7 +671,7 @@
                         "steps": [
                             {
                                 "color": "green",
-                                "value": 0
+                                "value": null
                             },
                             {
                                 "color": "red",
@@ -677,7 +679,7 @@
                             }
                         ]
                     },
-                    "unit": "dateTimeAsIso"
+                    "unit": "s"
                 },
                 "overrides": [
                     {
@@ -686,7 +688,9 @@
                             "id": "byNames",
                             "options": {
                                 "mode": "exclude",
-                                "names": ["apigateway"],
+                                "names": [
+                                    "apigateway"
+                                ],
                                 "prefix": "All except:",
                                 "readOnly": true
                             }
@@ -732,30 +736,47 @@
                         "uid": "${DS_PROMETHEUS}"
                     },
                     "editorMode": "code",
-                    "expr": "time() - rust_app_process_start_time_seconds{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
+                    "expr": "rust_app_process_uptime_seconds{\n  deployment_environment=\"production\",\n  service_name=~\"^(apigateway|auth-service|user-service|role-service|card-service|merchant-service|saldo-service|topup-service|transaction-service|transfer-service|withdraw-service)$\"\n}",
                     "interval": "",
                     "legendFormat": "{{service_name}}",
                     "range": true,
                     "refId": "A"
                 }
             ],
-            "title": "Process Start Time",
+            "title": "Process Uptime (seconds)",
             "type": "timeseries"
         }
     ],
     "preload": false,
     "refresh": "5s",
     "schemaVersion": 42,
-    "tags": ["payment-gateway", "services", "monitoring"],
+    "tags": [
+        "payment-gateway",
+        "services",
+        "monitoring"
+    ],
     "templating": {
-        "list": []
+        "list": [
+            {
+                "current": {},
+                "hide": 0,
+                "includeAll": false,
+                "label": "Data Source",
+                "multi": false,
+                "name": "DS_PROMETHEUS",
+                "options": [],
+                "query": "prometheus",
+                "refresh": 1,
+                "type": "datasource"
+            }
+        ]
     },
     "time": {
         "from": "now-1h",
         "to": "now"
     },
     "timepicker": {},
-    "timezone": "",
+    "timezone": "browser",
     "title": "Payment Gateway Services Monitoring",
     "uid": "payment-gateway-services",
     "version": 10

@@ -341,6 +341,11 @@ graph TB
 | **Logging** | Loki | Centralized structured JSON logger for indexing logs by service, queryable via LogQL. |
 | **Tracing** | OpenTelemetry + Jaeger | Distributed system tracing across API gateway and internal gRPC services. |
 
+### Included Grafana Dashboards
+*   **Payment Gateway Services Dashboard** (`payment-gateway-services.json`): Comprehensive overview of all backend service instances, showing memory, thread counts, and active connections.
+*   **Cache Performance Dashboard** (`monitoring-cache.json`): Real-time analysis of in-process Moka caching layers and external Redis connections, highlighting hit rates, misses, and memory utilization.
+*   **HTTP Metrics Dashboard** (`monitoring-http.json`): Detailed tracking of API Gateway traffic, endpoint latencies, error percentages, and throughput rates.
+
 ---
 
 ## Deployment Architectures
@@ -617,6 +622,27 @@ psql -h localhost -p 5432 -U postgres -d payment_gateway -f migrations/seeder.sq
 ```
 
 ### 5. Start Services Locally
+
+You can start services individually using Cargo, or run them all simultaneously using the provided automated runner script.
+
+#### Option A: Run All Services Simultaneously (Recommended)
+
+An automated bash runner script `run-local-services.sh` is provided in the root directory. This script compiles the Protobuf bindings, builds all binaries in the workspace, and runs all 11 domain and API gateway services in the background, redirecting their logs to `./logs/local/`.
+
+To launch all services at once:
+```bash
+chmod +x run-local-services.sh
+./run-local-services.sh
+```
+
+To view logs for a specific service (e.g., `auth-service`):
+```bash
+tail -f ./logs/local/auth.log
+```
+
+To stop all background services, simply press `Ctrl+C` in the terminal where the script is running.
+
+#### Option B: Run Services Individually
 
 Run any service using Cargo:
 ```bash

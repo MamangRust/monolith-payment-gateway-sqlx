@@ -2,7 +2,7 @@ use crate::state::AppState;
 use genproto::user::{
     ApiResponsePaginationUser, ApiResponsePaginationUserDeleteAt, ApiResponseUser,
     ApiResponseUserAll, ApiResponseUserDelete, ApiResponseUserDeleteAt, CreateUserRequest,
-    FindAllUserRequest, FindByIdUserRequest, UpdateUserRequest, user_service_server::UserService,
+    FindAllUserRequest, FindByIdUserRequest, FindByEmailUserRequest, UpdateUserRequest, user_service_server::UserService,
 };
 use shared::{
     domain::requests::user::{
@@ -173,6 +173,58 @@ impl UserService for UserServiceImpl {
                     }
                     CircuitBreakerError::Inner(inner) => {
                         error!(user_id = user_id, error = %inner, "find_by_id_user failed");
+                    }
+                }
+                Err(e.into())
+            }
+        }
+    }
+
+    #[instrument(skip(self, request), fields(method = "find_by_email_user", email = request.get_ref().email), level = "info")]
+    async fn find_by_email(
+        &self,
+        request: Request<FindByEmailUserRequest>,
+    ) -> Result<Response<ApiResponseUser>, Status> {
+        let _permit = self.check_rate_limit().await?;
+
+        let req = request.into_inner();
+        let email = req.email.clone();
+
+        let result = self
+            .state
+            .circuit_breaker
+            .call_async(|| async {
+                let api_response = self
+                    .state
+                    .di_container
+                    .user_query
+                    .find_by_email(&email)
+                    .await
+                    .map_err(AppErrorGrpc::from)?;
+
+                Ok(Response::new(ApiResponseUser {
+                    data: Some(api_response.data.into()),
+                    message: api_response.message,
+                    status: api_response.status,
+                }))
+            })
+            .await;
+
+        match result {
+            Ok(resp) => {
+                info!(email = email, "find_by_email_user success");
+                Ok(resp)
+            }
+            Err(e) => {
+                match &e {
+                    CircuitBreakerError::Open => {
+                        warn!(
+                            email = email,
+                            "find_by_email_user rejected: circuit breaker open"
+                        );
+                    }
+                    CircuitBreakerError::Inner(inner) => {
+                        error!(email = email, error = %inner, "find_by_email_user failed");
                     }
                 }
                 Err(e.into())

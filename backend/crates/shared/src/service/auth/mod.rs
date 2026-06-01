@@ -170,20 +170,6 @@ impl AuthServiceTrait for AuthService {
             return Err(ServiceError::Custom("Email already registered".to_string()));
         }
 
-        let hashed_password = match self.hashing.hash_password(&req.password).await {
-            Ok(hash) => hash,
-            Err(e) => {
-                error!("❌ Failed to hash password: {:?}", e);
-                self.tracing_metrics_core
-                    .complete_tracing_error(&tracing_ctx, method.clone(), "Failed to hash password")
-                    .await;
-
-                return Err(ServiceError::InternalServerError(
-                    "Failed to hash password".into(),
-                ));
-            }
-        };
-
         const DEFAULT_ROLE_NAME: &str = "ROLE_ADMIN";
         let role = match self.role.find_by_name(DEFAULT_ROLE_NAME).await {
             Ok(Some(role)) => role,
@@ -203,7 +189,7 @@ impl AuthServiceTrait for AuthService {
         let new_request = CreateUserRequest {
             firstname: req.firstname.clone(),
             lastname: req.lastname.clone(),
-            password: hashed_password,
+            password: req.password.clone(),
             email: req.email.clone(),
             confirm_password: req.confirm_password.clone(),
         };

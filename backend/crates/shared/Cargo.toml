@@ -39,7 +39,6 @@ utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
-sysinfo.workspace = true
 tokio.workspace = true
 moka.workspace = true
 bytes.workspace = true

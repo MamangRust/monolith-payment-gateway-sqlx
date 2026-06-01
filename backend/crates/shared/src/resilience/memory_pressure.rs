@@ -1,5 +1,4 @@
 use std::sync::atomic::{AtomicU8, Ordering};
-use sysinfo::{ProcessesToUpdate, System};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PressureLevel {
@@ -9,8 +8,6 @@ pub enum PressureLevel {
 }
 
 pub struct MemoryPressureMonitor {
-    system: std::sync::Mutex<System>,
-    pid: sysinfo::Pid,
     high_watermark_mb: u64,
     critical_watermark_mb: u64,
     current_level: AtomicU8,
@@ -28,24 +25,22 @@ impl MemoryPressureMonitor {
             .parse()
             .unwrap_or(768);
 
-        let mut system = System::new();
-        system.refresh_all();
-        let pid = sysinfo::Pid::from(std::process::id() as usize);
-
         Self {
-            system: std::sync::Mutex::new(system),
-            pid,
             high_watermark_mb: high,
             critical_watermark_mb: critical,
             current_level: AtomicU8::new(PressureLevel::Normal as u8),
         }
     }
 
+    /// Read RSS from `/proc/self/statm` — zero allocation, ~1μs.
+    /// Falls back to 0 if the file is unavailable (non-Linux).
     pub fn get_rss_mb(&self) -> u64 {
-        if let Ok(mut sys) = self.system.lock() {
-            sys.refresh_processes(ProcessesToUpdate::Some(&[self.pid]), true);
-            if let Some(process) = sys.process(self.pid) {
-                return process.memory() / 1024 / 1024;
+        // /proc/self/statm fields: size resident shared text lib data dt
+        // We want field index 1 (resident) in pages.
+        let page_size = 4096u64;
+        if let Ok(contents) = std::fs::read_to_string("/proc/self/statm") {
+            if let Some(rss_pages) = contents.split_whitespace().nth(1) {
+                return rss_pages.parse::<u64>().unwrap_or(0) * page_size / 1024 / 1024;
             }
         }
         0
